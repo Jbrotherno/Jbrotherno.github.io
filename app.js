@@ -188,7 +188,9 @@
             </div>
             <h1 style="font-size:22px;margin:8px 0 16px;line-height:1.35;">${post.title}</h1>
             <div class="article-body">
-              ${post.content.map((p) => `<p>${p}</p>`).join("")}
+              ${post.content
+                .map((p) => (p.startsWith("## ") ? `<h2>${p.slice(3)}</h2>` : `<p>${p}</p>`))
+                .join("")}
             </div>
           </div>
         `;
@@ -376,8 +378,8 @@
       const dy = e.clientY - cam.lastY;
       cam.lastX = e.clientX;
       cam.lastY = e.clientY;
-      cam.targetY = Math.max(-32, Math.min(32, cam.targetY + dx * 0.14));
-      cam.targetX = Math.max(-14, Math.min(14, cam.targetX - dy * 0.1));
+      cam.targetY = Math.max(-32, Math.min(32, cam.targetY - dx * 0.14));
+      cam.targetX = Math.max(-14, Math.min(14, cam.targetX + dy * 0.1));
     });
 
     window.addEventListener("pointerup", () => {

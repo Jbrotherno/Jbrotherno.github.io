@@ -543,9 +543,9 @@
           return `<h2 id="${id}">${escapeHtml(title)}</h2>`;
         }
         if (text.startsWith("> ")) {
-          return `<blockquote class="article-quote">${escapeHtml(text.slice(2).trim())}</blockquote>`;
+          return `<blockquote class="article-quote">${escapeHtml(text.slice(2).trim()).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</blockquote>`;
         }
-        return `<p>${escapeHtml(text)}</p>`;
+        return `<p>${escapeHtml(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</p>`;
       })
       .join("");
   }

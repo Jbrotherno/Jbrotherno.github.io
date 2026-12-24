@@ -29,9 +29,14 @@
   let activeCategory = "全部";
   let toastTimer = null;
   let tocHeadings = [];
+  let tocLinkEls = [];
+  let tocPctEl = null;
+  let tocFillEl = null;
+  let tocRafPending = false;
   let tocClickLockUntil = 0;
   let isReadingMode = false;
   let savedHomeFovOffset = 0;
+  let notifyCanvasStateChange = null;
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -582,10 +587,8 @@
       const maxScroll = Math.max(1, Math.max(docEl.scrollHeight, document.body.scrollHeight) - window.innerHeight);
       pct = Math.min(100, Math.max(0, Math.round((getPageScrollTop() / maxScroll) * 100)));
     }
-    const pctEl = document.getElementById("toc-progress-pct");
-    const fillEl = document.getElementById("toc-progress-fill");
-    if (pctEl) pctEl.textContent = `${pct}%`;
-    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (tocPctEl) tocPctEl.textContent = `${pct}%`;
+    if (tocFillEl) tocFillEl.style.width = `${pct}%`;
 
     // 2. 联动高亮当前阅读章节（点击跳转后的短暂平滑滚动期间跳过覆盖）
     if (!tocHeadings.length || Date.now() < tocClickLockUntil) return;
@@ -609,14 +612,22 @@
       }
     }
 
-    const links = document.querySelectorAll("#toc-list .toc-link");
-    links.forEach((btn) => {
+    tocLinkEls.forEach((btn) => {
       const isActive = btn.dataset.targetId === currentId;
       const wasActive = btn.classList.contains("active");
       btn.classList.toggle("active", isActive);
       if (isActive && !wasActive) {
         btn.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }
+    });
+  }
+
+  function scheduleTocUpdate() {
+    if (!activePostId || tocRafPending) return;
+    tocRafPending = true;
+    requestAnimationFrame(() => {
+      tocRafPending = false;
+      updateTocActiveAndProgress();
     });
   }
 
@@ -638,12 +649,16 @@
       tocListEl.innerHTML = `<p class="toc-empty">本文无二级章节，直接畅读即可～</p>`;
     }
 
-    tocListEl.querySelectorAll("[data-target-id]").forEach((btn) => {
+    tocPctEl = document.getElementById("toc-progress-pct");
+    tocFillEl = document.getElementById("toc-progress-fill");
+    tocLinkEls = Array.from(tocListEl.querySelectorAll("[data-target-id]"));
+
+    tocLinkEls.forEach((btn) => {
       btn.addEventListener("click", () => {
         const target = document.getElementById(btn.dataset.targetId);
         if (!target) return;
         tocClickLockUntil = Date.now() + 500;
-        tocListEl.querySelectorAll(".toc-link").forEach((el) => el.classList.toggle("active", el === btn));
+        tocLinkEls.forEach((el) => el.classList.toggle("active", el === btn));
         if (isInnerScrollMode()) {
           const top = Math.max(0, getOffsetTopWithin(target, mainScrollEl) - 18);
           mainScrollEl.scrollTo({ top, behavior: "smooth" });
@@ -953,6 +968,7 @@
       btn.setAttribute("aria-pressed", next === "dark" ? "true" : "false");
     }
     syncGiscusTheme();
+    if (notifyCanvasStateChange) notifyCanvasStateChange();
     if (!silent) {
       showToast(next === "dark" ? "已切换至深色模式" : "已切换至浅色模式");
     }
@@ -986,6 +1002,7 @@
       b.classList.toggle("active", b.dataset.modeBtn === finalMode);
     });
     viewDockEl.hidden = true;
+    if (notifyCanvasStateChange) notifyCanvasStateChange();
     if (!silent) {
       showToast(finalMode === "3d" ? "已切换至 3D 环幕视角" : "已切换至 2D 阅读视图");
     }
@@ -1059,9 +1076,9 @@
       });
     }
 
-    // 文章阅读滚动时自动高亮当前目录项并同步阅读进度（同时兼容 3D 内部滚动与 2D 页面滚动）
-    mainScrollEl.addEventListener("scroll", updateTocActiveAndProgress, { passive: true });
-    window.addEventListener("scroll", updateTocActiveAndProgress, { passive: true });
+    // 文章阅读滚动时用 rAF 单帧节流高亮目录项并同步阅读进度（兼容 3D 内部滚动与 2D 页面滚动）
+    mainScrollEl.addEventListener("scroll", scheduleTocUpdate, { passive: true });
+    window.addEventListener("scroll", scheduleTocUpdate, { passive: true });
 
     // 图片灯箱关闭逻辑
     const lightbox = document.getElementById("img-lightbox");
@@ -1151,13 +1168,32 @@
     });
   }
 
-  // ==================== 4. Canvas 日/夜全景图背景 ====================
+  // ==================== 4. Canvas 日/夜全景图背景（按需懒加载 + 2D/后台自动休眠） ====================
   function initCanvas() {
     const canvas = document.getElementById("bg-canvas");
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: false });
     let w = window.innerWidth;
     let h = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let vignetteLight = null;
+    let vignetteDark = null;
+    let rafId = null;
+    let lastRingTransform = "";
+
+    function rebuildVignettes() {
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const r0 = Math.min(w, h) * 0.35;
+      const r1 = Math.max(w, h) * 0.78;
+
+      vignetteLight = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
+      vignetteLight.addColorStop(0, "rgba(10, 15, 28, 0)");
+      vignetteLight.addColorStop(1, "rgba(15, 23, 42, 0.24)");
+
+      vignetteDark = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
+      vignetteDark.addColorStop(0, "rgba(10, 15, 28, 0)");
+      vignetteDark.addColorStop(1, "rgba(6, 10, 22, 0.38)");
+    }
 
     function resizeCanvas() {
       w = window.innerWidth;
@@ -1168,25 +1204,41 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
+      rebuildVignettes();
+      renderOnceOrResume();
     }
-    resizeCanvas();
 
-    // 预加载日间 / 夜间全景背景图
-    const panoDayImg = new Image();
-    let panoDayReady = false;
-    panoDayImg.onload = () => {
-      panoDayReady = true;
+    // 按需懒加载日/夜背景图（手机端使用 1280px 轻量版，首次仅加载当前主题，显存减半）
+    const isSmallScreen = () => window.innerWidth <= 768;
+    const bgCfg = cfg.background || {};
+    const panoState = {
+      day: { img: null, ready: false, loading: false },
+      night: { img: null, ready: false, loading: false }
     };
-    panoDayImg.src = (cfg.background && cfg.background.panoramaUrl) || "image/bg-day.webp";
 
-    const panoNightImg = new Image();
-    let panoNightReady = false;
-    panoNightImg.onload = () => {
-      panoNightReady = true;
-    };
-    panoNightImg.src = (cfg.background && cfg.background.panoramaDarkUrl) || "image/bg-night.webp";
+    function ensurePanoLoaded(kind) {
+      const slot = panoState[kind];
+      if (slot.ready || slot.loading) return;
+      slot.loading = true;
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        slot.img = img;
+        slot.ready = true;
+        slot.loading = false;
+        renderOnceOrResume();
+      };
+      img.onerror = () => {
+        slot.loading = false;
+      };
+      if (kind === "dark" || kind === "night") {
+        img.src = (isSmallScreen() && bgCfg.panoramaDarkMobileUrl) || bgCfg.panoramaDarkUrl || "image/bg-night.webp";
+      } else {
+        img.src = (isSmallScreen() && bgCfg.panoramaMobileUrl) || bgCfg.panoramaUrl || "image/bg-day.webp";
+      }
+    }
 
-    const motes = Array.from({ length: 36 }, () => ({
+    const motes = Array.from({ length: 30 }, () => ({
       x: Math.random(),
       y: Math.random(),
       r: Math.random() * 2.0 + 0.7,
@@ -1195,23 +1247,18 @@
       a: Math.random() * 0.45 + 0.18
     }));
 
-    window.addEventListener("resize", resizeCanvas);
-
     function drawPanorama(img, is3D, isDark, zoomScale) {
       const iw = img.naturalWidth;
       const ih = img.naturalHeight;
-      if (!iw || !ih) return;
+      if (!iw || !ih) return { yawShift: 0, pitchShift: 0 };
 
-      // 裁掉最底部极点畸变带，保留最美观的雪山云海与日出/星空视野
       const usableTop = ih * 0.05;
       const usableH = ih * 0.85;
 
-      // 与 3D 视角旋转保持一致的透视位移
       const effectiveRadius = 920;
       const maxYawPx = Math.tan((24 * Math.PI) / 180) * effectiveRadius;
       const maxPitchPx = Math.tan((11 * Math.PI) / 180) * effectiveRadius;
 
-      // 随 FOV 轻微联动缩放，并保证四周余量足以覆盖完整转头视野（不露黑边、不撞边）
       const fovScale = is3D ? Math.max(0.96, Math.min(1.55, 1.0 + (zoomScale - 1) * 0.35)) : 1.0;
       const minScaleX = is3D ? (w + maxYawPx * 2 + 24) / iw : (w * 1.04) / iw;
       const minScaleY = is3D ? (h + maxPitchPx * 2 + 24) / usableH : (h * 1.04) / usableH;
@@ -1232,50 +1279,52 @@
 
       ctx.drawImage(img, 0, usableTop, iw, usableH, drawX, drawY, drawW, drawH);
 
-      // 极轻柔的氛围暗角，提升毛玻璃 HUD 卡片边缘层次
-      const vignette = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-      vignette.addColorStop(0, "rgba(10, 15, 28, 0)");
-      vignette.addColorStop(1, isDark ? "rgba(6, 10, 22, 0.38)" : "rgba(15, 23, 42, 0.24)");
-      ctx.fillStyle = vignette;
+      ctx.fillStyle = isDark ? vignetteDark : vignetteLight;
       ctx.fillRect(0, 0, w, h);
 
       return { yawShift, pitchShift };
     }
 
-    function animate(now) {
+    function drawFrame(now) {
       const t = now * 0.001;
-
-      // 平滑相机插值（文章阅读聚焦模式下大幅降低漂浮晃动幅度）
-      const isReading = htmlEl.getAttribute("data-reading") === "true";
-      const floatAmp = isReading ? 0.14 : 1;
-      const floatX = cam.floatEnabled ? Math.sin(t * 0.55) * 0.45 * floatAmp : 0;
-      const floatY = cam.floatEnabled ? Math.cos(t * 0.42) * 0.65 * floatAmp : 0;
-      cam.rotX += (cam.targetX + floatX - cam.rotX) * 0.08;
-      cam.rotY += (cam.targetY + floatY - cam.rotY) * 0.08;
-      cam.fovOffset += (cam.targetFovOffset - cam.fovOffset) * 0.12;
-      cam.focusZ += (cam.targetFocusZ - cam.focusZ) * 0.1;
-
       const is3D = htmlEl.getAttribute("data-mode") === "3d";
-      const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
-      const totalOffset = cam.fovOffset + cam.focusZ;
-      // 使用安全深度 + scale 组合实现最高 250% 缩放，彻底规避 Windows Chrome 在 Z≈perspective 奇点处的 3D 点击命中失效 Bug
-      const safeZ = Math.min(720, Math.max(240, baseZ + Math.min(totalOffset, 160) * 0.65));
-      const zoomScale = Math.max(0.68, Math.min(2.15, 1 + (totalOffset / 400) * 0.58));
+      const isDark = htmlEl.getAttribute("data-theme") === "dark";
 
+      // 仅按需加载当前主题对应的背景图
+      ensurePanoLoaded(isDark ? "night" : "day");
+
+      let zoomScale = 1;
       if (is3D) {
-        const pivotZ = 680; // 远离 perspective(1150px) 奇点平面，保证 Windows 下旋转缩放后按钮点击 100% 精准
+        const isReading = htmlEl.getAttribute("data-reading") === "true";
+        const floatAmp = isReading ? 0.14 : 1;
+        const floatX = cam.floatEnabled ? Math.sin(t * 0.55) * 0.45 * floatAmp : 0;
+        const floatY = cam.floatEnabled ? Math.cos(t * 0.42) * 0.65 * floatAmp : 0;
+        cam.rotX += (cam.targetX + floatX - cam.rotX) * 0.08;
+        cam.rotY += (cam.targetY + floatY - cam.rotY) * 0.08;
+        cam.fovOffset += (cam.targetFovOffset - cam.fovOffset) * 0.12;
+        cam.focusZ += (cam.targetFocusZ - cam.focusZ) * 0.1;
+
+        const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
+        const totalOffset = cam.fovOffset + cam.focusZ;
+        const safeZ = Math.min(720, Math.max(240, baseZ + Math.min(totalOffset, 160) * 0.65));
+        zoomScale = Math.max(0.68, Math.min(2.15, 1 + (totalOffset / 400) * 0.58));
+
+        const pivotZ = 680;
         const depthOffset = safeZ - pivotZ;
-        ringEl.style.transform = `translateZ(${pivotZ}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg) translateZ(${depthOffset.toFixed(1)}px) scale(${zoomScale.toFixed(4)})`;
+        const nextTransform = `translateZ(${pivotZ}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg) translateZ(${depthOffset.toFixed(1)}px) scale(${zoomScale.toFixed(4)})`;
+        if (nextTransform !== lastRingTransform) {
+          ringEl.style.transform = nextTransform;
+          lastRingTransform = nextTransform;
+        }
       }
 
-      const isDark = htmlEl.getAttribute("data-theme") === "dark";
       const activePano = isDark
-        ? (panoNightReady ? panoNightImg : (panoDayReady ? panoDayImg : null))
-        : (panoDayReady ? panoDayImg : null);
+        ? (panoState.night.ready ? panoState.night.img : (panoState.day.ready ? panoState.day.img : null))
+        : (panoState.day.ready ? panoState.day.img : (panoState.night.ready ? panoState.night.img : null));
 
       let shift = { yawShift: 0, pitchShift: 0 };
       if (activePano) {
-        shift = drawPanorama(activePano, is3D, isDark, zoomScale) || shift;
+        shift = drawPanorama(activePano, is3D, isDark, zoomScale);
       } else {
         const fallback = ctx.createLinearGradient(0, 0, 0, h);
         fallback.addColorStop(0, isDark ? "#0b1224" : "#3a557c");
@@ -1284,29 +1333,61 @@
         ctx.fillRect(0, 0, w, h);
       }
 
-      // 漂浮微光粒子（位于模块与雪山之间的中景层，角速度取 0.85x 增强空气纵深感）
-      motes.forEach((m) => {
-        if (is3D) {
+      // 仅在 3D 模式下渲染飘动微光粒子（2D/手机端保持纯静止背景零持续重绘）
+      if (is3D) {
+        const rgb = isDark ? "219, 234, 254" : "255, 244, 214";
+        const alphaScale = isDark ? 0.72 : 0.65;
+        motes.forEach((m) => {
           m.y += m.vy;
           m.x += m.vx;
           if (m.y < -0.05) m.y = 1.05;
           if (m.x < -0.05) m.x = 1.05;
           if (m.x > 1.05) m.x = -0.05;
-        }
-        ctx.fillStyle = isDark
-          ? `rgba(219, 234, 254, ${(m.a * 0.72).toFixed(2)})`
-          : `rgba(255, 244, 214, ${(m.a * 0.65).toFixed(2)})`;
-        ctx.beginPath();
-        const mx = ((m.x * w + shift.yawShift * 0.85) % w + w) % w;
-        const my = ((m.y * h + shift.pitchShift * 0.85) % h + h) % h;
-        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      requestAnimationFrame(animate);
+          ctx.fillStyle = `rgba(${rgb}, ${(m.a * alphaScale).toFixed(2)})`;
+          ctx.beginPath();
+          const mx = ((m.x * w + shift.yawShift * 0.85) % w + w) % w;
+          const my = ((m.y * h + shift.pitchShift * 0.85) % h + h) % h;
+          ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
     }
 
-    requestAnimationFrame(animate);
+    function stopLoop() {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    function loop(now) {
+      rafId = null;
+      if (document.hidden) return;
+      drawFrame(now);
+      if (htmlEl.getAttribute("data-mode") === "3d") {
+        rafId = requestAnimationFrame(loop);
+      }
+    }
+
+    function renderOnceOrResume() {
+      stopLoop();
+      if (document.hidden) return;
+      if (htmlEl.getAttribute("data-mode") === "3d") {
+        rafId = requestAnimationFrame(loop);
+      } else {
+        // 2D / 手机端只绘制当前静态帧后立即休眠，CPU/GPU 占用归零
+        drawFrame(performance.now());
+      }
+    }
+
+    notifyCanvasStateChange = renderOnceOrResume;
+    window.addEventListener("resize", resizeCanvas);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopLoop();
+      else renderOnceOrResume();
+    });
+
+    resizeCanvas();
   }
 
   // ==================== 5. 访客互动：浏览量 / 点赞 / 评论 ====================

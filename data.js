@@ -33,7 +33,9 @@ window.BLOG_CONFIG = {
   },
   background: {
     panoramaUrl: "image/bg-day.webp",
-    panoramaDarkUrl: "image/bg-night.webp"
+    panoramaDarkUrl: "image/bg-night.webp",
+    panoramaMobileUrl: "image/bg-day-mobile.webp",
+    panoramaDarkMobileUrl: "image/bg-night-mobile.webp"
   },
   // 访客互动配置（适配 GitHub Pages 静态部署）
   interactions: {

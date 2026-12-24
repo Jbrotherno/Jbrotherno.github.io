@@ -941,9 +941,30 @@ html[data-mode="2d"] .profile-hint {
   border: 1px solid rgba(15, 23, 42, 0.06);
   border-left: 2.5px solid var(--amber);
   border-radius: 7px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   cursor: pointer;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.side-recent-item.has-thumb {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.side-recent-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: center 28%;
+  flex-shrink: 0;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.side-recent-info {
+  min-width: 0;
+  flex: 1;
 }
 
 .side-recent-item:hover {
@@ -1227,14 +1248,49 @@ html[data-mode="2d"] .profile-hint {
 .featured-hero {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 14px;
+  overflow: hidden;
   border-radius: 9px;
   background: linear-gradient(145deg, rgba(255, 251, 235, 0.96), rgba(255, 247, 237, 0.88));
   border: 1.5px solid rgba(229, 148, 26, 0.42);
   cursor: pointer;
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.featured-hero-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.12);
+}
+
+.featured-hero-cover img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center 26%;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.featured-hero:hover .featured-hero-cover img {
+  transform: scale(1.05);
+}
+
+.featured-badge-float {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
+}
+
+.featured-hero-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 13px;
 }
 
 .featured-hero:hover {
@@ -1319,13 +1375,34 @@ html[data-mode="2d"] .profile-hint {
 .featured-mini-item {
   width: 100%;
   text-align: left;
-  padding: 9px 10px;
+  padding: 8px 9px;
   border-radius: 8px;
   background: rgba(248, 250, 252, 0.92);
   border: 1px solid rgba(15, 23, 42, 0.07);
   border-left: 2.5px solid rgba(229, 148, 26, 0.65);
   cursor: pointer;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.featured-mini-item.has-thumb {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.featured-mini-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: center 26%;
+  flex-shrink: 0;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.featured-mini-body {
+  min-width: 0;
+  flex: 1;
 }
 
 .featured-mini-item:hover {
@@ -1777,6 +1854,69 @@ html[data-mode="2d"] .profile-hint {
   padding: 14px 16px;
   cursor: pointer;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.post-card.has-cover {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  padding: 12px 14px;
+}
+
+.post-thumb-wrap {
+  width: 136px;
+  min-height: 92px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.post-thumb {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center 26%;
+  transition: transform 0.32s ease;
+}
+
+.post-card:hover .post-thumb {
+  transform: scale(1.06);
+}
+
+.post-card-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* 文章阅读页顶部封面头图 */
+.article-cover-wrap {
+  width: 100%;
+  max-height: 290px;
+  border-radius: 9px;
+  overflow: hidden;
+  margin-bottom: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12);
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.article-cover-img {
+  width: 100%;
+  height: 250px;
+  display: block;
+  object-fit: cover;
+  object-position: center 26%;
+  cursor: zoom-in;
+  transition: transform 0.35s ease;
+}
+
+.article-cover-img:hover {
+  transform: scale(1.02);
 }
 
 .post-card:hover {
@@ -2619,6 +2759,20 @@ html[data-mode="2d"] .profile-hint {
 
   .featured-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .post-card.has-cover {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .post-thumb-wrap {
+    width: 100%;
+    height: 168px;
+  }
+
+  .article-cover-img {
+    height: 196px;
   }
 
   .post-title,

@@ -193,9 +193,16 @@
     listEl.innerHTML = latest
       .map(
         (post) => `
-        <button type="button" class="side-recent-item" data-open-post="${post.id}">
-          <span class="side-recent-meta">${post.category} · ${post.date.slice(5)}</span>
-          <span class="side-recent-title">${post.title}</span>
+        <button type="button" class="side-recent-item ${post.cover ? "has-thumb" : ""}" data-open-post="${post.id}">
+          ${
+            post.cover
+              ? `<img class="side-recent-thumb" src="${escapeHtml(post.cover)}" alt="${escapeHtml(post.title)}" loading="lazy" />`
+              : ""
+          }
+          <span class="side-recent-info">
+            <span class="side-recent-meta">${escapeHtml(post.category)} · ${escapeHtml(post.date.slice(5))}</span>
+            <span class="side-recent-title">${escapeHtml(post.title)}</span>
+          </span>
         </button>`
       )
       .join("");
@@ -259,15 +266,26 @@
         </div>
         <div class="featured-grid">
           <article class="featured-hero" data-open-post="${featuredPost.id}">
-            <div class="featured-hero-top">
-              <span class="featured-badge">★ 置顶推荐</span>
-              <span class="featured-hero-meta">${escapeHtml(featuredPost.category)} · ${escapeHtml(featuredPost.date)}</span>
-            </div>
-            <h2 class="featured-hero-title">${escapeHtml(featuredPost.title)}</h2>
-            <p class="featured-hero-summary">${escapeHtml(featuredPost.summary)}</p>
-            <div class="featured-hero-foot">
-              <span>约 ${featuredPost.words} 字 · ${featuredPost.readMinutes} 分钟阅读</span>
-              <span class="featured-read-cta">开始阅读 →</span>
+            ${
+              featuredPost.cover
+                ? `
+            <div class="featured-hero-cover">
+              <img src="${escapeHtml(featuredPost.cover)}" alt="${escapeHtml(featuredPost.title)}" loading="lazy" />
+              <span class="featured-badge featured-badge-float">★ 置顶推荐</span>
+            </div>`
+                : ""
+            }
+            <div class="featured-hero-body">
+              <div class="featured-hero-top">
+                ${featuredPost.cover ? "" : `<span class="featured-badge">★ 置顶推荐</span>`}
+                <span class="featured-hero-meta">${escapeHtml(featuredPost.category)} · ${escapeHtml(featuredPost.date)}</span>
+              </div>
+              <h2 class="featured-hero-title">${escapeHtml(featuredPost.title)}</h2>
+              <p class="featured-hero-summary">${escapeHtml(featuredPost.summary)}</p>
+              <div class="featured-hero-foot">
+                <span>约 ${featuredPost.words} 字 · ${featuredPost.readMinutes} 分钟阅读</span>
+                <span class="featured-read-cta">开始阅读 →</span>
+              </div>
             </div>
           </article>
           <div class="featured-side-list">
@@ -277,12 +295,19 @@
                 ? recentOthers
                     .map(
                       (p) => `
-              <button type="button" class="featured-mini-item" data-open-post="${p.id}">
-                <div class="featured-mini-meta">
-                  <span class="post-cat">${escapeHtml(p.category)}</span>
-                  <span>${escapeHtml(p.date)}</span>
+              <button type="button" class="featured-mini-item ${p.cover ? "has-thumb" : ""}" data-open-post="${p.id}">
+                ${
+                  p.cover
+                    ? `<img class="featured-mini-thumb" src="${escapeHtml(p.cover)}" alt="${escapeHtml(p.title)}" loading="lazy" />`
+                    : ""
+                }
+                <div class="featured-mini-body">
+                  <div class="featured-mini-meta">
+                    <span class="post-cat">${escapeHtml(p.category)}</span>
+                    <span>${escapeHtml(p.date)}</span>
+                  </div>
+                  <div class="featured-mini-title">${escapeHtml(p.title)}</div>
                 </div>
-                <div class="featured-mini-title">${escapeHtml(p.title)}</div>
               </button>`
                     )
                     .join("")
@@ -661,6 +686,14 @@
         mainScrollEl.innerHTML = `
           <button type="button" class="article-back" id="article-back-btn">← 返回文章列表</button>
           <div class="sub-card">
+            ${
+              post.cover
+                ? `
+            <div class="article-cover-wrap">
+              <img class="article-cover-img" src="${escapeHtml(post.cover)}" alt="${escapeHtml(post.title)}" data-lightbox-src="${escapeHtml(post.cover)}" data-lightbox-cap="${escapeHtml(post.title)}" />
+            </div>`
+                : ""
+            }
             <div class="post-meta">
               <span class="post-cat">${escapeHtml(post.category)}</span>
               <span>${escapeHtml(post.date)}</span>
@@ -733,14 +766,24 @@
             ? filteredPosts
                 .map(
                   (post) => `
-          <article class="post-card" data-post-id="${post.id}">
-            <div class="post-meta">
-              <span class="post-cat">${escapeHtml(post.category)}</span>
-              <span>${escapeHtml(post.date)}</span>
-              <span>${post.words} 字</span>
+          <article class="post-card ${post.cover ? "has-cover" : ""}" data-post-id="${post.id}">
+            ${
+              post.cover
+                ? `
+            <div class="post-thumb-wrap">
+              <img class="post-thumb" src="${escapeHtml(post.cover)}" alt="${escapeHtml(post.title)}" loading="lazy" />
+            </div>`
+                : ""
+            }
+            <div class="post-card-body">
+              <div class="post-meta">
+                <span class="post-cat">${escapeHtml(post.category)}</span>
+                <span>${escapeHtml(post.date)}</span>
+                <span>${post.words} 字</span>
+              </div>
+              <h2 class="post-title">${escapeHtml(post.title)}</h2>
+              <p class="post-summary">${escapeHtml(post.summary)}</p>
             </div>
-            <h2 class="post-title">${escapeHtml(post.title)}</h2>
-            <p class="post-summary">${escapeHtml(post.summary)}</p>
           </article>`
                 )
                 .join("")
@@ -1065,8 +1108,8 @@
       const dy = e.clientY - cam.lastY;
       cam.lastX = e.clientX;
       cam.lastY = e.clientY;
-      cam.targetY = Math.max(-32, Math.min(32, cam.targetY - dx * 0.14));
-      cam.targetX = Math.max(-14, Math.min(14, cam.targetX + dy * 0.1));
+      cam.targetY = Math.max(-24, Math.min(24, cam.targetY - dx * 0.09));
+      cam.targetX = Math.max(-11, Math.min(11, cam.targetX + dy * 0.07));
     });
 
     window.addEventListener("pointerup", () => {
@@ -1121,7 +1164,7 @@
 
     window.addEventListener("resize", resizeCanvas);
 
-    function drawPanorama(img, is3D, isDark) {
+    function drawPanorama(img, is3D, isDark, finalZ) {
       const iw = img.naturalWidth;
       const ih = img.naturalHeight;
       if (!iw || !ih) return;
@@ -1130,18 +1173,27 @@
       const usableTop = ih * 0.05;
       const usableH = ih * 0.85;
 
-      // 随 FOV 轻微联动缩放，并按 cover 策略放大留出充足视差余量（无接缝、不露黑边）
-      const fovZoom = is3D ? Math.max(0.95, Math.min(1.24, 1.04 + (cam.fovOffset / 400) * 0.14)) : 1.0;
-      const coverScale = Math.max(w / iw, h / usableH) * (is3D ? 1.26 * fovZoom : 1.04);
+      // 摄像机绕眼球原点(perspective=1150px)纯旋转时，无穷远背景的严格透视位移为 perspective * tan(rot)
+      const perspective = 1150;
+      const maxYawPx = Math.tan((24 * Math.PI) / 180) * perspective;
+      const maxPitchPx = Math.tan((11 * Math.PI) / 180) * perspective;
+
+      // 随 FOV 轻微联动缩放，并保证四周余量足以覆盖完整转头视野（不露黑边、不撞边）
+      const fovScale = is3D ? Math.max(0.96, Math.min(1.32, 1.0 + (cam.fovOffset / 400) * 0.18)) : 1.0;
+      const minScaleX = is3D ? (w + maxYawPx * 2 + 24) / iw : (w * 1.04) / iw;
+      const minScaleY = is3D ? (h + maxPitchPx * 2 + 24) / usableH : (h * 1.04) / usableH;
+      const coverScale = Math.max(minScaleX, minScaleY, Math.max(w / iw, h / usableH) * fovScale);
+
       const drawW = iw * coverScale;
       const drawH = usableH * coverScale;
 
-      // 水平 & 垂直视差平移并严格钳位在图像边界内
+      const rotYRad = (cam.rotY * Math.PI) / 180;
+      const rotXRad = (cam.rotX * Math.PI) / 180;
+      const yawShift = is3D ? -Math.tan(rotYRad) * perspective : 0;
+      const pitchShift = is3D ? Math.tan(rotXRad) * perspective : 0;
+
       const maxOffsetX = Math.max(0, (drawW - w) * 0.5);
       const maxOffsetY = Math.max(0, (drawH - h) * 0.5);
-      const yawShift = is3D ? (-cam.rotY / 32) * maxOffsetX * 0.92 : 0;
-      const pitchShift = is3D ? (cam.rotX / 14) * maxOffsetY * 0.92 : 0;
-
       const drawX = (w - drawW) * 0.5 + Math.max(-maxOffsetX, Math.min(maxOffsetX, yawShift));
       const drawY = (h - drawH) * 0.5 + Math.max(-maxOffsetY, Math.min(maxOffsetY, pitchShift));
 
@@ -1153,6 +1205,8 @@
       vignette.addColorStop(1, isDark ? "rgba(6, 10, 22, 0.38)" : "rgba(15, 23, 42, 0.24)");
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, w, h);
+
+      return { yawShift, pitchShift };
     }
 
     function animate(now) {
@@ -1161,31 +1215,32 @@
       // 平滑相机插值（文章阅读聚焦模式下大幅降低漂浮晃动幅度）
       const isReading = htmlEl.getAttribute("data-reading") === "true";
       const floatAmp = isReading ? 0.14 : 1;
-      const floatX = cam.floatEnabled ? Math.sin(t * 0.55) * 0.7 * floatAmp : 0;
-      const floatY = cam.floatEnabled ? Math.cos(t * 0.42) * 1.1 * floatAmp : 0;
+      const floatX = cam.floatEnabled ? Math.sin(t * 0.55) * 0.45 * floatAmp : 0;
+      const floatY = cam.floatEnabled ? Math.cos(t * 0.42) * 0.65 * floatAmp : 0;
       cam.rotX += (cam.targetX + floatX - cam.rotX) * 0.08;
       cam.rotY += (cam.targetY + floatY - cam.rotY) * 0.08;
       cam.fovOffset += (cam.targetFovOffset - cam.fovOffset) * 0.12;
       cam.focusZ += (cam.targetFocusZ - cam.focusZ) * 0.1;
 
       const is3D = htmlEl.getAttribute("data-mode") === "3d";
+      const perspective = 1150;
+      const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
+      const finalZ = Math.min(910, Math.max(200, baseZ + cam.fovOffset + cam.focusZ));
 
       if (is3D) {
-        // 初始视距更近，叠加滚轮 FOV 偏移平滑计算 3D 视距
-        const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
-        const finalZ = Math.min(910, Math.max(200, baseZ + cam.fovOffset + cam.focusZ));
-        ringEl.style.transform = `translateZ(${finalZ.toFixed(1)}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg)`;
+        // 旋转中心严格置于观察者眼球原点(Z = perspective)：所有模块锚定在三维空间中不动，只有第一人称视角在转动
+        const depthOffset = finalZ - perspective;
+        ringEl.style.transform = `translateZ(${perspective}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg) translateZ(${depthOffset.toFixed(1)}px)`;
       }
 
-      const px = is3D ? -cam.rotY * 4.2 : 0;
-      const py = is3D ? cam.rotX * 3.5 : 0;
       const isDark = htmlEl.getAttribute("data-theme") === "dark";
       const activePano = isDark
         ? (panoNightReady ? panoNightImg : (panoDayReady ? panoDayImg : null))
         : (panoDayReady ? panoDayImg : null);
 
+      let shift = { yawShift: 0, pitchShift: 0 };
       if (activePano) {
-        drawPanorama(activePano, is3D, isDark);
+        shift = drawPanorama(activePano, is3D, isDark, finalZ) || shift;
       } else {
         const fallback = ctx.createLinearGradient(0, 0, 0, h);
         fallback.addColorStop(0, isDark ? "#0b1224" : "#3a557c");
@@ -1194,7 +1249,7 @@
         ctx.fillRect(0, 0, w, h);
       }
 
-      // 漂浮微光粒子
+      // 漂浮微光粒子（位于模块与雪山之间的中景层，角速度取 0.85x 增强空气纵深感）
       motes.forEach((m) => {
         if (is3D) {
           m.y += m.vy;
@@ -1207,7 +1262,9 @@
           ? `rgba(219, 234, 254, ${(m.a * 0.72).toFixed(2)})`
           : `rgba(255, 244, 214, ${(m.a * 0.65).toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(m.x * w + px * 0.6, m.y * h + py * 0.6, m.r, 0, Math.PI * 2);
+        const mx = ((m.x * w + shift.yawShift * 0.85) % w + w) % w;
+        const my = ((m.y * h + shift.pitchShift * 0.85) % h + h) % h;
+        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
         ctx.fill();
       });
 

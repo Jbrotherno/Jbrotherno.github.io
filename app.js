@@ -1012,7 +1012,7 @@
         e.preventDefault();
         const step = -Math.sign(e.deltaY) * 26;
         // 仅限制缩小下限（50%），放大上限放宽至 500%（+1000）
-        cam.targetFovOffset = Math.max(-200, Math.min(1000, cam.targetFovOffset + step));
+        cam.targetFovOffset = Math.max(-200, Math.min(600, cam.targetFovOffset + step));
         showFovToast();
       },
       { passive: false }

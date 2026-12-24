@@ -29,6 +29,7 @@
   let activeCategory = "全部";
   let toastTimer = null;
   let tocHeadings = [];
+  let tocClickLockUntil = 0;
   let isReadingMode = false;
   let savedHomeFovOffset = 0;
 
@@ -402,6 +403,72 @@
       .join("");
   }
 
+  function isInnerScrollMode() {
+    return htmlEl.getAttribute("data-mode") === "3d" && mainScrollEl.scrollHeight > mainScrollEl.clientHeight + 4;
+  }
+
+  function getOffsetTopWithin(el, container) {
+    let top = 0;
+    let node = el;
+    while (node && node !== container) {
+      top += node.offsetTop || 0;
+      node = node.offsetParent;
+    }
+    return top;
+  }
+
+  function updateTocActiveAndProgress() {
+    if (!activePostId) return;
+    const innerScroll = isInnerScrollMode();
+
+    // 1. 更新阅读进度条
+    let pct = 0;
+    if (innerScroll) {
+      const maxScroll = Math.max(1, mainScrollEl.scrollHeight - mainScrollEl.clientHeight);
+      pct = Math.min(100, Math.max(0, Math.round((mainScrollEl.scrollTop / maxScroll) * 100)));
+    } else {
+      const docEl = document.documentElement;
+      const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
+      pct = Math.min(100, Math.max(0, Math.round((window.scrollY / maxScroll) * 100)));
+    }
+    const pctEl = document.getElementById("toc-progress-pct");
+    const fillEl = document.getElementById("toc-progress-fill");
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fillEl) fillEl.style.width = `${pct}%`;
+
+    // 2. 联动高亮当前阅读章节（点击跳转后的短暂平滑滚动期间跳过覆盖）
+    if (!tocHeadings.length || Date.now() < tocClickLockUntil) return;
+
+    let currentId = tocHeadings[0].id;
+    if (innerScroll) {
+      const threshold = mainScrollEl.scrollTop + 64;
+      for (const h of tocHeadings) {
+        const el = document.getElementById(h.id);
+        if (el && getOffsetTopWithin(el, mainScrollEl) <= threshold) {
+          currentId = h.id;
+        }
+      }
+    } else {
+      const threshold = 115;
+      for (const h of tocHeadings) {
+        const el = document.getElementById(h.id);
+        if (el && el.getBoundingClientRect().top <= threshold) {
+          currentId = h.id;
+        }
+      }
+    }
+
+    const links = document.querySelectorAll("#toc-list .toc-link");
+    links.forEach((btn) => {
+      const isActive = btn.dataset.targetId === currentId;
+      const wasActive = btn.classList.contains("active");
+      btn.classList.toggle("active", isActive);
+      if (isActive && !wasActive) {
+        btn.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    });
+  }
+
   function renderReadingToc(post) {
     const tocListEl = document.getElementById("toc-list");
     const tocFooterEl = document.getElementById("toc-footer");
@@ -424,9 +491,15 @@
       btn.addEventListener("click", () => {
         const target = document.getElementById(btn.dataset.targetId);
         if (!target) return;
-        const top = target.offsetTop - 18;
-        mainScrollEl.scrollTo({ top, behavior: "smooth" });
+        tocClickLockUntil = Date.now() + 500;
         tocListEl.querySelectorAll(".toc-link").forEach((el) => el.classList.toggle("active", el === btn));
+        if (isInnerScrollMode()) {
+          const top = Math.max(0, getOffsetTopWithin(target, mainScrollEl) - 18);
+          mainScrollEl.scrollTo({ top, behavior: "smooth" });
+        } else {
+          const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - 84);
+          window.scrollTo({ top, behavior: "smooth" });
+        }
       });
     });
 
@@ -460,6 +533,8 @@
         renderPostsTab();
       });
     }
+
+    requestAnimationFrame(updateTocActiveAndProgress);
   }
 
   function openPost(postId) {
@@ -470,6 +545,7 @@
     });
     renderPostsTab();
     mainScrollEl.scrollTop = 0;
+    if (!isInnerScrollMode()) window.scrollTo({ top: 0 });
   }
 
   function renderPostsTab() {
@@ -765,21 +841,9 @@
     }
     updateFovUI();
 
-    // 文章阅读滚动时自动高亮当前目录项
-    mainScrollEl.addEventListener("scroll", () => {
-      if (!activePostId || !tocHeadings.length) return;
-      const scrollTop = mainScrollEl.scrollTop + 48;
-      let currentId = tocHeadings[0].id;
-      for (const h of tocHeadings) {
-        const el = document.getElementById(h.id);
-        if (el && el.offsetTop <= scrollTop) {
-          currentId = h.id;
-        }
-      }
-      document.querySelectorAll("#toc-list .toc-link").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.targetId === currentId);
-      });
-    });
+    // 文章阅读滚动时自动高亮当前目录项并同步阅读进度（同时兼容 3D 内部滚动与 2D 页面滚动）
+    mainScrollEl.addEventListener("scroll", updateTocActiveAndProgress, { passive: true });
+    window.addEventListener("scroll", updateTocActiveAndProgress, { passive: true });
 
     // 图片灯箱关闭逻辑
     const lightbox = document.getElementById("img-lightbox");

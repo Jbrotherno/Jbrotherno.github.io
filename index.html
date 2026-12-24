@@ -176,7 +176,13 @@
             <button type="button" class="toc-tab-btn" data-toc-tab="memos">碎碎念</button>
             <button type="button" class="toc-tab-btn" data-toc-tab="about">关于我</button>
           </div>
-          <div class="toc-section-label">目录大纲 · OUTLINE</div>
+          <div class="toc-section-label">
+            <span>目录大纲 · OUTLINE</span>
+            <span class="toc-progress-pct" id="toc-progress-pct">0%</span>
+          </div>
+          <div class="toc-progress-track" aria-hidden="true">
+            <div class="toc-progress-fill" id="toc-progress-fill"></div>
+          </div>
           <nav class="toc-list" id="toc-list"></nav>
           <div class="toc-footer" id="toc-footer"></div>
         </div>

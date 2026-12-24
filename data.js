@@ -31,6 +31,10 @@ window.BLOG_CONFIG = {
     status: "SHU · SHANGHAI · EST. 2026.12",
     tags: ["SHU CS", "ACG", "日常随想", "3D HUD"]
   },
+  background: {
+    panoramaUrl: "image/bg-day.webp",
+    panoramaDarkUrl: "image/bg-night.webp"
+  },
   // 访客互动配置（适配 GitHub Pages 静态部署）
   interactions: {
     // 右上角全站浏览量：上线到 *.github.io 后由不蒜子（Busuanzi）自动统计全网访问量
@@ -48,6 +52,7 @@ window.BLOG_CONFIG = {
     }
   },
   postCategories: ["全部", "生活随笔", "技术思考"],
+  featuredPostId: "local-llm-freedom-and-privacy",
   posts: [
     {
       id: "local-llm-freedom-and-privacy",

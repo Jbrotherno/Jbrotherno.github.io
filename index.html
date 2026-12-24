@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-mode="3d">
+<html lang="zh-CN" data-mode="3d" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -36,14 +36,23 @@
         <span class="views-label">VIEWS</span>
         <span class="views-num" id="busuanzi_value_site_pv">--</span>
       </div>
+      <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" title="切换深色模式" aria-label="切换浅色/深色模式">
+        <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"></path>
+        </svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+        </svg>
+      </button>
       <div class="mode-switch" role="group" aria-label="视图模式切换">
         <button type="button" class="mode-btn" data-mode-btn="2d">2D</button>
         <button type="button" class="mode-btn active" data-mode-btn="3d">3D</button>
       </div>
-      <button type="button" class="view-orb-btn" id="view-options-btn" title="视图选项" aria-label="视图选项">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+      <button type="button" class="view-orb-btn" id="view-options-btn" title="视图设置" aria-label="视图设置">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
-          <path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"></path>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
         </svg>
       </button>
     </div>
@@ -99,13 +108,20 @@
 
             <!-- 垂直圆形 SAO 风格主菜单（手机端自动转为横向导航条） -->
             <nav class="circle-menu" aria-label="主菜单">
-              <button type="button" class="circle-btn active" data-tab="status" title="数据概览 Status">
+              <button type="button" class="circle-btn active" data-tab="featured" title="推荐阅读 Featured">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+                <span class="circle-tip">Featured</span>
+                <span class="circle-mobile-label">推荐</span>
+              </button>
+              <button type="button" class="circle-btn" data-tab="status" title="数据概览 Status">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                   <circle cx="12" cy="8" r="4"></circle>
                   <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path>
                 </svg>
                 <span class="circle-tip">Status</span>
-                <span class="circle-mobile-label">主页</span>
+                <span class="circle-mobile-label">数据</span>
               </button>
               <button type="button" class="circle-btn" data-tab="posts" title="博客文章 Posts">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
@@ -127,7 +143,7 @@
                   <path d="M12 16v-4M12 8h.01"></path>
                 </svg>
                 <span class="circle-tip">About</span>
-                <span class="circle-mobile-label">关于我</span>
+                <span class="circle-mobile-label">关于</span>
               </button>
             </nav>
           </div>
@@ -171,10 +187,11 @@
             <span class="toc-mode-tag">FOCUS</span>
           </div>
           <div class="toc-tabs" id="toc-tabs">
-            <button type="button" class="toc-tab-btn" data-toc-tab="status">主页</button>
+            <button type="button" class="toc-tab-btn" data-toc-tab="featured">推荐</button>
+            <button type="button" class="toc-tab-btn" data-toc-tab="status">数据</button>
             <button type="button" class="toc-tab-btn active" data-toc-tab="posts">文章</button>
             <button type="button" class="toc-tab-btn" data-toc-tab="memos">碎碎念</button>
-            <button type="button" class="toc-tab-btn" data-toc-tab="about">关于我</button>
+            <button type="button" class="toc-tab-btn" data-toc-tab="about">关于</button>
           </div>
           <div class="toc-section-label">
             <span>目录大纲 · OUTLINE</span>
@@ -254,17 +271,9 @@
       </button>
     </div>
 
-    <div class="fov-bar" id="fov-bar" aria-label="FOV 视野调节">
-      <span class="fov-label">FOV</span>
-      <button type="button" class="fov-step-btn" id="fov-dec-btn" title="拉远视野" aria-label="拉远视野">−</button>
-      <input type="range" id="fov-slider" class="fov-slider" min="-180" max="280" step="10" value="0" aria-label="调整 3D FOV 视距" />
-      <button type="button" class="fov-step-btn" id="fov-inc-btn" title="拉近视野" aria-label="拉近视野">+</button>
-      <span class="fov-val" id="fov-val">100%</span>
-      <button type="button" class="fov-reset-btn" id="fov-reset-btn" title="重置 FOV">重置</button>
-    </div>
-
     <div class="view-dock" id="view-dock" hidden>
       <button type="button" class="dock-btn" id="recenter-btn">视角回正</button>
+      <button type="button" class="dock-btn" id="reset-fov-dock-btn">重置 FOV</button>
       <button type="button" class="dock-btn" id="toggle-float-btn">暂停漂浮</button>
       <button type="button" class="dock-btn" id="switch-mode-dock-btn">切换 2D/3D</button>
     </div>

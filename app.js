@@ -24,7 +24,7 @@
     floatEnabled: true
   };
 
-  let activeTab = "status";
+  let activeTab = "featured";
   let activePostId = null;
   let activeCategory = "全部";
   let toastTimer = null;
@@ -230,6 +230,108 @@
   }
 
   // ==================== 2. 主面板渲染 ====================
+  function renderFeaturedTab() {
+    const posts = cfg.posts || [];
+    const featuredPost =
+      posts.find((p) => p.id === cfg.featuredPostId) || posts[0] || null;
+    const recentOthers = posts
+      .filter((p) => !featuredPost || p.id !== featuredPost.id)
+      .slice(0, 4);
+    const categories = (cfg.postCategories || ["全部", "生活随笔", "技术思考"]).filter((c) => c !== "全部");
+
+    mainScrollEl.innerHTML = `
+      <div class="panel-heading">
+        <h1 class="panel-title">Featured Reading</h1>
+        <span class="panel-jp">おすすめ記事</span>
+      </div>
+      <p class="panel-sub">推荐阅读与近期更新 / 从这里开始逛逛</p>
+
+      ${
+        featuredPost
+          ? `
+      <div class="sub-card featured-card">
+        <div class="sub-card-head featured-head">
+          <div>
+            <div class="sub-card-title">Editor's Pick · 精选推荐</div>
+            <div class="sub-card-desc">站长置顶主推与最近更新文章</div>
+          </div>
+          <button type="button" class="featured-all-btn" id="featured-all-btn">全部文章 →</button>
+        </div>
+        <div class="featured-grid">
+          <article class="featured-hero" data-open-post="${featuredPost.id}">
+            <div class="featured-hero-top">
+              <span class="featured-badge">★ 置顶推荐</span>
+              <span class="featured-hero-meta">${escapeHtml(featuredPost.category)} · ${escapeHtml(featuredPost.date)}</span>
+            </div>
+            <h2 class="featured-hero-title">${escapeHtml(featuredPost.title)}</h2>
+            <p class="featured-hero-summary">${escapeHtml(featuredPost.summary)}</p>
+            <div class="featured-hero-foot">
+              <span>约 ${featuredPost.words} 字 · ${featuredPost.readMinutes} 分钟阅读</span>
+              <span class="featured-read-cta">开始阅读 →</span>
+            </div>
+          </article>
+          <div class="featured-side-list">
+            <div class="featured-side-label">最近更新 · RECENT</div>
+            ${
+              recentOthers.length
+                ? recentOthers
+                    .map(
+                      (p) => `
+              <button type="button" class="featured-mini-item" data-open-post="${p.id}">
+                <div class="featured-mini-meta">
+                  <span class="post-cat">${escapeHtml(p.category)}</span>
+                  <span>${escapeHtml(p.date)}</span>
+                </div>
+                <div class="featured-mini-title">${escapeHtml(p.title)}</div>
+              </button>`
+                    )
+                    .join("")
+                : `<p class="comment-empty">更多文章正在路上～</p>`
+            }
+          </div>
+        </div>
+      </div>`
+          : ""
+      }
+
+      <div class="sub-card">
+        <div class="sub-card-head">
+          <div class="sub-card-title">Browse by Topic · 按专栏探索</div>
+          <div class="sub-card-desc">快速进入不同主题的文章存档</div>
+        </div>
+        <div class="featured-topic-row">
+          ${categories
+            .map((cat) => {
+              const count = posts.filter((p) => p.category === cat).length;
+              return `
+            <button type="button" class="featured-topic-card" data-jump-cat="${escapeHtml(cat)}">
+              <span class="featured-topic-name">${escapeHtml(cat)}</span>
+              <span class="featured-topic-count">${count} 篇文章 →</span>
+            </button>`;
+            })
+            .join("")}
+        </div>
+      </div>
+    `;
+
+    mainScrollEl.querySelectorAll("[data-open-post]").forEach((el) => {
+      el.addEventListener("click", () => openPost(el.dataset.openPost));
+    });
+    const allBtn = document.getElementById("featured-all-btn");
+    if (allBtn) {
+      allBtn.addEventListener("click", () => {
+        activeCategory = "全部";
+        switchTab("posts");
+      });
+    }
+    mainScrollEl.querySelectorAll("[data-jump-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeCategory = btn.dataset.jumpCat;
+        switchTab("posts");
+      });
+    });
+  }
+
   function renderStatusTab() {
     const activity = cfg.calendarActivity || {};
     const entries = Object.entries(activity)
@@ -345,17 +447,15 @@
         savedHomeFovOffset = cam.targetFovOffset;
       }
       isReadingMode = true;
-      // 阅读模式自动将 FOV 缩放到 170%（220 / 400 = +55%）并对准中央阅读页
+      // 阅读模式自动放大 FOV 并对准中央阅读页
       cam.targetFovOffset = 280;
       cam.targetFocusZ = 0;
       cam.targetX = 0;
       cam.targetY = 0;
-      updateFovUI();
     } else if (isReadingMode) {
       isReadingMode = false;
       cam.targetFovOffset = savedHomeFovOffset;
       cam.targetFocusZ = 0;
-      updateFovUI();
     }
   }
 
@@ -697,7 +797,7 @@
         <div class="sub-card-head">
           <div class="sub-card-title">个人简介</div>
         </div>
-        <p style="font-size:14px;line-height:1.8;color:#334155;">${p.bio}</p>
+        <p class="about-bio-text">${p.bio}</p>
         <div class="about-links">
           ${p.links
             .map(
@@ -711,7 +811,7 @@
         <div class="sub-card-head">
           <div class="sub-card-title">关于本站 · About This Blog</div>
         </div>
-        <p style="font-size:13.5px;line-height:1.8;color:#475569;">
+        <p class="about-site-text">
           这是 Jason 的个人博客，采用 3D HUD 环幕与 2D 阅读双模式，用来记录大学日常、看番打游戏的随想和写下的长文。按住背景可以自由拖拽旋转视角，点击右上角可随时切回简洁的 2D 阅读模式。
         </p>
       </div>
@@ -728,7 +828,8 @@
     document.querySelectorAll("[data-toc-tab]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tocTab === tab);
     });
-    if (tab === "status") renderStatusTab();
+    if (tab === "featured") renderFeaturedTab();
+    else if (tab === "status") renderStatusTab();
     else if (tab === "posts") renderPostsTab();
     else if (tab === "memos") renderMemosTab();
     else if (tab === "about") renderAboutTab();
@@ -754,18 +855,54 @@
     });
   }
 
-  function updateFovUI() {
-    const slider = document.getElementById("fov-slider");
-    const valEl = document.getElementById("fov-val");
-    if (slider) slider.value = String(cam.targetFovOffset);
-    if (valEl) {
-      const pct = Math.round(100 + (cam.targetFovOffset / 400) * 100);
-      valEl.textContent = `${pct}%`;
+  function getFovPercent() {
+    return Math.round(100 + (cam.targetFovOffset / 400) * 100);
+  }
+
+  function showFovToast() {
+    showToast(`FOV ${getFovPercent()}%`);
+  }
+
+  // ==================== 3. 3D 视角拖拽 & 2D/3D 切换 & 深色模式 ====================
+  const mobileMedia = window.matchMedia("(max-width: 768px)");
+
+  function getGiscusTheme() {
+    return htmlEl.getAttribute("data-theme") === "dark" ? "dark_dimmed" : "light";
+  }
+
+  function syncGiscusTheme() {
+    const iframe = document.querySelector("iframe.giscus-frame");
+    if (!iframe || !iframe.contentWindow) return;
+    iframe.contentWindow.postMessage(
+      { giscus: { setConfig: { theme: getGiscusTheme() } } },
+      "https://giscus.app"
+    );
+  }
+
+  function setTheme(theme, silent = false) {
+    const next = theme === "dark" ? "dark" : "light";
+    htmlEl.setAttribute("data-theme", next);
+    localStorage.setItem("blog_theme", next);
+    const btn = document.getElementById("theme-toggle-btn");
+    if (btn) {
+      btn.title = next === "dark" ? "切换浅色模式" : "切换深色模式";
+      btn.setAttribute("aria-pressed", next === "dark" ? "true" : "false");
+    }
+    syncGiscusTheme();
+    if (!silent) {
+      showToast(next === "dark" ? "已切换至深色模式" : "已切换至浅色模式");
     }
   }
 
-  // ==================== 3. 3D 视角拖拽 & 2D/3D 切换 ====================
-  const mobileMedia = window.matchMedia("(max-width: 768px)");
+  function initTheme() {
+    const saved = localStorage.getItem("blog_theme");
+    if (saved === "dark" || saved === "light") {
+      setTheme(saved, true);
+    } else {
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      setTheme(prefersDark ? "dark" : "light", true);
+    }
+  }
 
   function setMode(mode, silent = false) {
     const finalMode = mobileMedia.matches ? "2d" : mode;
@@ -810,40 +947,41 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.tocTab));
     });
 
-    // 底部一键回到主页按钮
+    // 底部一键回到主页按钮（回到推荐阅读首页）
     const homeBtn = document.getElementById("home-btn");
     if (homeBtn) {
       homeBtn.addEventListener("click", () => {
-        switchTab("status");
+        switchTab("featured");
         recenterCamera();
       });
     }
 
-    // FOV 手动调整控件
-    const fovSlider = document.getElementById("fov-slider");
-    const fovDec = document.getElementById("fov-dec-btn");
-    const fovInc = document.getElementById("fov-inc-btn");
-    const fovReset = document.getElementById("fov-reset-btn");
+    // 鼠标滚轮缩放 3D FOV（在可滚动正文/目录区域内优先正常滚动，避免冲突）
+    stageEl.addEventListener(
+      "wheel",
+      (e) => {
+        if (htmlEl.getAttribute("data-mode") !== "3d") return;
+        const scrollable = e.target.closest(".main-scroll, .toc-list, .side-heatmap-wrap");
+        if (scrollable && !e.ctrlKey && !e.altKey) {
+          const canScrollY = scrollable.scrollHeight > scrollable.clientHeight + 2;
+          if (canScrollY) return;
+        }
+        e.preventDefault();
+        const step = -Math.sign(e.deltaY) * 26;
+        cam.targetFovOffset = Math.max(-200, Math.min(320, cam.targetFovOffset + step));
+        showFovToast();
+      },
+      { passive: false }
+    );
 
-    const setFovOffset = (val) => {
-      cam.targetFovOffset = Math.max(-180, Math.min(280, val));
-      updateFovUI();
-    };
-
-    if (fovSlider) {
-      fovSlider.addEventListener("input", (e) => {
-        setFovOffset(parseInt(e.target.value, 10) || 0);
+    const resetFovDockBtn = document.getElementById("reset-fov-dock-btn");
+    if (resetFovDockBtn) {
+      resetFovDockBtn.addEventListener("click", () => {
+        cam.targetFovOffset = 0;
+        viewDockEl.hidden = true;
+        showToast("FOV 已重置为 100%");
       });
     }
-    if (fovDec) fovDec.addEventListener("click", () => setFovOffset(cam.targetFovOffset - 30));
-    if (fovInc) fovInc.addEventListener("click", () => setFovOffset(cam.targetFovOffset + 30));
-    if (fovReset) {
-      fovReset.addEventListener("click", () => {
-        setFovOffset(0);
-        showToast("FOV 已重置");
-      });
-    }
-    updateFovUI();
 
     // 文章阅读滚动时自动高亮当前目录项并同步阅读进度（同时兼容 3D 内部滚动与 2D 页面滚动）
     mainScrollEl.addEventListener("scroll", updateTocActiveAndProgress, { passive: true });
@@ -864,6 +1002,14 @@
         lightbox.hidden = true;
       }
     });
+
+    const themeBtn = document.getElementById("theme-toggle-btn");
+    if (themeBtn) {
+      themeBtn.addEventListener("click", () => {
+        const next = htmlEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        setTheme(next);
+      });
+    }
 
     document.querySelectorAll("[data-mode-btn]").forEach((btn) => {
       btn.addEventListener("click", () => setMode(btn.dataset.modeBtn));
@@ -892,9 +1038,10 @@
     document.getElementById("back-btn").addEventListener("click", () => {
       if (activePostId) {
         activePostId = null;
+        setReadingFocus(false);
         renderPostsTab();
-      } else if (activeTab !== "status") {
-        switchTab("status");
+      } else if (activeTab !== "featured") {
+        switchTab("featured");
       } else {
         recenterCamera();
       }
@@ -928,114 +1075,84 @@
     });
   }
 
-  // ==================== 4. Canvas 星空浮空城背景 ====================
+  // ==================== 4. Canvas 日/夜全景图背景 ====================
   function initCanvas() {
     const canvas = document.getElementById("bg-canvas");
     const ctx = canvas.getContext("2d");
-    let w = (canvas.width = window.innerWidth);
-    let h = (canvas.height = window.innerHeight);
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    const stars = Array.from({ length: 130 }, () => ({
-      x: Math.random(),
-      y: Math.random() * 0.85,
-      r: Math.random() * 1.4 + 0.3,
-      a: Math.random() * 0.7 + 0.2,
-      twinkle: Math.random() * Math.PI * 2
-    }));
+    function resizeCanvas() {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+    }
+    resizeCanvas();
 
-    const motes = Array.from({ length: 42 }, () => ({
+    // 预加载日间 / 夜间全景背景图
+    const panoDayImg = new Image();
+    let panoDayReady = false;
+    panoDayImg.onload = () => {
+      panoDayReady = true;
+    };
+    panoDayImg.src = (cfg.background && cfg.background.panoramaUrl) || "image/bg-day.webp";
+
+    const panoNightImg = new Image();
+    let panoNightReady = false;
+    panoNightImg.onload = () => {
+      panoNightReady = true;
+    };
+    panoNightImg.src = (cfg.background && cfg.background.panoramaDarkUrl) || "image/bg-night.webp";
+
+    const motes = Array.from({ length: 36 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: Math.random() * 2.2 + 0.8,
+      r: Math.random() * 2.0 + 0.7,
       vy: -(Math.random() * 0.00018 + 0.00006),
       vx: (Math.random() - 0.5) * 0.0001,
-      a: Math.random() * 0.5 + 0.2
+      a: Math.random() * 0.45 + 0.18
     }));
 
-    window.addEventListener("resize", () => {
-      w = canvas.width = window.innerWidth;
-      h = canvas.height = window.innerHeight;
-    });
+    window.addEventListener("resize", resizeCanvas);
 
-    function drawCitadel(cx, cy, scale) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(scale, scale);
+    function drawPanorama(img, is3D, isDark) {
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      if (!iw || !ih) return;
 
-      // 浮空城背光光晕
-      const glow = ctx.createRadialGradient(0, -40, 20, 0, -40, 290);
-      glow.addColorStop(0, "rgba(245, 166, 35, 0.22)");
-      glow.addColorStop(0.45, "rgba(74, 120, 180, 0.16)");
-      glow.addColorStop(1, "rgba(14, 22, 38, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(0, -40, 290, 0, Math.PI * 2);
-      ctx.fill();
+      // 裁掉最底部极点畸变带，保留最美观的雪山云海与日出/星空视野
+      const usableTop = ih * 0.05;
+      const usableH = ih * 0.85;
 
-      // 底部倒锥岩石
-      ctx.fillStyle = "#161d29";
-      ctx.beginPath();
-      ctx.moveTo(-145, 70);
-      ctx.lineTo(145, 70);
-      ctx.lineTo(42, 235);
-      ctx.lineTo(0, 265);
-      ctx.lineTo(-48, 220);
-      ctx.closePath();
-      ctx.fill();
+      // 随 FOV 轻微联动缩放，并按 cover 策略放大留出充足视差余量（无接缝、不露黑边）
+      const fovZoom = is3D ? Math.max(0.95, Math.min(1.24, 1.04 + (cam.fovOffset / 400) * 0.14)) : 1.0;
+      const coverScale = Math.max(w / iw, h / usableH) * (is3D ? 1.26 * fovZoom : 1.04);
+      const drawW = iw * coverScale;
+      const drawH = usableH * coverScale;
 
-      // 分层同心塔楼（仿浮空城剪影）
-      const tiers = [
-        { y: 70, w: 150, h: 36 },
-        { y: 34, w: 132, h: 34 },
-        { y: 0, w: 112, h: 34 },
-        { y: -34, w: 94, h: 32 },
-        { y: -66, w: 76, h: 30 },
-        { y: -96, w: 58, h: 28 },
-        { y: -124, w: 42, h: 26 },
-        { y: -150, w: 28, h: 24 },
-        { y: -174, w: 16, h: 22 }
-      ];
+      // 水平 & 垂直视差平移并严格钳位在图像边界内
+      const maxOffsetX = Math.max(0, (drawW - w) * 0.5);
+      const maxOffsetY = Math.max(0, (drawH - h) * 0.5);
+      const yawShift = is3D ? (-cam.rotY / 32) * maxOffsetX * 0.92 : 0;
+      const pitchShift = is3D ? (cam.rotX / 14) * maxOffsetY * 0.92 : 0;
 
-      tiers.forEach((t, idx) => {
-        const grad = ctx.createLinearGradient(-t.w, t.y - t.h, t.w, t.y);
-        grad.addColorStop(0, "#1c2432");
-        grad.addColorStop(0.5, "#2b3444");
-        grad.addColorStop(1, "#141b26");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.roundRect(-t.w, t.y - t.h, t.w * 2, t.h, 6);
-        ctx.fill();
+      const drawX = (w - drawW) * 0.5 + Math.max(-maxOffsetX, Math.min(maxOffsetX, yawShift));
+      const drawY = (h - drawH) * 0.5 + Math.max(-maxOffsetY, Math.min(maxOffsetY, pitchShift));
 
-        // 层间高光边缘
-        ctx.strokeStyle = "rgba(180, 205, 235, 0.16)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(-t.w + 4, t.y - t.h + 1);
-        ctx.lineTo(t.w - 4, t.y - t.h + 1);
-        ctx.stroke();
+      ctx.drawImage(img, 0, usableTop, iw, usableH, drawX, drawY, drawW, drawH);
 
-        // 温暖琥珀色灯窗点缀
-        if (idx < 7) {
-          ctx.fillStyle = "rgba(255, 198, 102, 0.85)";
-          const count = Math.max(4, Math.floor(t.w / 14));
-          for (let i = -count; i <= count; i++) {
-            if ((i + idx * 3) % 2 === 0) {
-              ctx.fillRect(i * 11 - 2, t.y - t.h * 0.52, 4, 2.5);
-            }
-          }
-        }
-      });
-
-      // 顶部尖塔
-      ctx.fillStyle = "#263144";
-      ctx.beginPath();
-      ctx.moveTo(-8, -196);
-      ctx.lineTo(8, -196);
-      ctx.lineTo(0, -238);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.restore();
+      // 极轻柔的氛围暗角，提升毛玻璃 HUD 卡片边缘层次
+      const vignette = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+      vignette.addColorStop(0, "rgba(10, 15, 28, 0)");
+      vignette.addColorStop(1, isDark ? "rgba(6, 10, 22, 0.38)" : "rgba(15, 23, 42, 0.24)");
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, w, h);
     }
 
     function animate(now) {
@@ -1054,37 +1171,28 @@
       const is3D = htmlEl.getAttribute("data-mode") === "3d";
 
       if (is3D) {
-        // 根据视口尺寸 + FOV 偏移平滑计算 3D 视距
-        const baseZ = Math.min(540, Math.max(300, Math.min(w * 0.38, h * 0.72)));
-        const finalZ = Math.min(860, Math.max(180, baseZ + cam.fovOffset + cam.focusZ));
+        // 初始视距更近，叠加滚轮 FOV 偏移平滑计算 3D 视距
+        const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
+        const finalZ = Math.min(910, Math.max(200, baseZ + cam.fovOffset + cam.focusZ));
         ringEl.style.transform = `translateZ(${finalZ.toFixed(1)}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg)`;
       }
 
-      // 天空渐变（3D 动态视差，2D 作为静态高清浮空城背景图）
-      const sky = ctx.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, "#101b2e");
-      sky.addColorStop(0.52, "#243752");
-      sky.addColorStop(0.82, "#465c72");
-      sky.addColorStop(1, "#2f3d47");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h);
-
-      // 2D 模式下关闭视差偏移，呈现稳定的 2D 星空浮空城背景
       const px = is3D ? -cam.rotY * 4.2 : 0;
       const py = is3D ? cam.rotX * 3.5 : 0;
+      const isDark = htmlEl.getAttribute("data-theme") === "dark";
+      const activePano = isDark
+        ? (panoNightReady ? panoNightImg : (panoDayReady ? panoDayImg : null))
+        : (panoDayReady ? panoDayImg : null);
 
-      // 星空
-      stars.forEach((s) => {
-        const alpha = is3D ? s.a * (0.65 + 0.35 * Math.sin(t * 1.5 + s.twinkle)) : s.a * 0.85;
-        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc((s.x * w + px * 0.35 + w) % w, s.y * h + py * 0.35, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      // 浮空城剪影
-      const scale = Math.min(w, h) / 760;
-      drawCitadel(w * 0.49 + px, h * 0.52 + py, Math.max(0.75, scale));
+      if (activePano) {
+        drawPanorama(activePano, is3D, isDark);
+      } else {
+        const fallback = ctx.createLinearGradient(0, 0, 0, h);
+        fallback.addColorStop(0, isDark ? "#0b1224" : "#3a557c");
+        fallback.addColorStop(1, isDark ? "#1a263f" : "#9db2c8");
+        ctx.fillStyle = fallback;
+        ctx.fillRect(0, 0, w, h);
+      }
 
       // 漂浮微光粒子
       motes.forEach((m) => {
@@ -1095,7 +1203,9 @@
           if (m.x < -0.05) m.x = 1.05;
           if (m.x > 1.05) m.x = -0.05;
         }
-        ctx.fillStyle = `rgba(255, 248, 232, ${m.a})`;
+        ctx.fillStyle = isDark
+          ? `rgba(219, 234, 254, ${(m.a * 0.72).toFixed(2)})`
+          : `rgba(255, 244, 214, ${(m.a * 0.65).toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(m.x * w + px * 0.6, m.y * h + py * 0.6, m.r, 0, Math.PI * 2);
         ctx.fill();
@@ -1228,7 +1338,7 @@
       script.setAttribute("data-reactions-enabled", "1");
       script.setAttribute("data-emit-metadata", "0");
       script.setAttribute("data-input-position", "top");
-      script.setAttribute("data-theme", giscusCfg.theme || "light");
+      script.setAttribute("data-theme", getGiscusTheme());
       script.setAttribute("data-lang", giscusCfg.lang || "zh-CN");
       mountEl.appendChild(script);
       return;
@@ -1313,11 +1423,12 @@
     }, 1000);
   }
 
+  initTheme();
   initMobileModeGuard();
   initHUD();
   initViewsCounter();
   bindEvents();
-  switchTab("status");
+  switchTab("featured");
   initCanvas();
   initSessionTimer();
 })();

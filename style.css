@@ -34,7 +34,10 @@ html, body {
 
 html[data-mode="2d"],
 html[data-mode="2d"] body {
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 100%;
   background: #101b2e;
   user-select: auto;
 }
@@ -351,7 +354,9 @@ html[data-mode="2d"] .vr-stage {
   inset: auto;
   perspective: none;
   cursor: default;
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
+  width: 100%;
   max-width: 1320px;
   margin: 0 auto;
   padding: 80px 24px 80px;
@@ -389,6 +394,8 @@ html[data-mode="2d"] .wing-right { grid-area: right; }
 html[data-mode="2d"] .vr-window {
   position: static;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   height: auto;
   transform: none !important;
 }
@@ -431,6 +438,8 @@ html[data-mode="2d"] .main-card {
   box-shadow: var(--shadow-hud);
   position: relative;
   overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .glass-card::before {
@@ -849,7 +858,10 @@ html[data-mode="2d"] .profile-hint {
 
 .side-heatmap-wrap {
   padding: 10px 12px 2px;
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .side-heatmap-wrap::-webkit-scrollbar {
@@ -2133,7 +2145,7 @@ html[data-mode="2d"] .fov-bar {
 
 @media (max-width: 960px) {
   html[data-mode="2d"] .vr-ring {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "left"
       "main"
@@ -2141,7 +2153,7 @@ html[data-mode="2d"] .fov-bar {
   }
 
   html[data-mode="2d"][data-reading="true"] .vr-ring {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "toc"
       "main";
@@ -2164,7 +2176,7 @@ html[data-mode="2d"] .fov-bar {
   }
 
   .hud-top {
-    top: 10px;
+    top: calc(10px + env(safe-area-inset-top, 0px));
     left: 12px;
     right: 12px;
     align-items: center;
@@ -2197,16 +2209,19 @@ html[data-mode="2d"] .fov-bar {
   }
 
   html[data-mode="2d"] .vr-stage {
-    padding: 66px 12px 76px;
+    padding: calc(64px + env(safe-area-inset-top, 0px)) 12px calc(76px + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
-  /* 手机端单列重排：个人卡片+主导航 -> 主阅读区 -> 统计/热力图/近期文章/碎碎念 -> 站点信息 */
+  /* 手机端单列重排：必须使用 minmax(0, 1fr) 防止热力图等宽子项把整列撑爆 */
   html[data-mode="2d"] .vr-wing {
     display: contents;
   }
 
   html[data-mode="2d"] .vr-ring {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "profile"
       "main"
@@ -2216,6 +2231,8 @@ html[data-mode="2d"] .fov-bar {
       "memo"
       "footer";
     gap: 12px;
+    width: 100%;
+    max-width: 100%;
   }
 
   html[data-mode="2d"] .win-profile   { grid-area: profile; }
@@ -2227,7 +2244,7 @@ html[data-mode="2d"] .fov-bar {
   html[data-mode="2d"] .win-footer    { grid-area: footer; }
 
   html[data-mode="2d"][data-reading="true"] .vr-ring {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "toc"
       "main";
@@ -2389,6 +2406,14 @@ html[data-mode="2d"] .fov-bar {
     line-height: 1.85;
   }
 
+  .post-title,
+  .post-summary,
+  .article-body,
+  .memo-text {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
   .article-actions {
     gap: 10px;
   }
@@ -2406,7 +2431,7 @@ html[data-mode="2d"] .fov-bar {
   .hud-bottom {
     left: 12px;
     right: 12px;
-    bottom: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
   .back-btn {

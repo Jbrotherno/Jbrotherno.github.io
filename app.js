@@ -685,13 +685,34 @@
   }
 
   // ==================== 3. 3D 视角拖拽 & 2D/3D 切换 ====================
-  function setMode(mode) {
-    htmlEl.setAttribute("data-mode", mode);
+  const mobileMedia = window.matchMedia("(max-width: 768px)");
+
+  function setMode(mode, silent = false) {
+    const finalMode = mobileMedia.matches ? "2d" : mode;
+    htmlEl.setAttribute("data-mode", finalMode);
     document.querySelectorAll("[data-mode-btn]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.modeBtn === mode);
+      b.classList.toggle("active", b.dataset.modeBtn === finalMode);
     });
     viewDockEl.hidden = true;
-    showToast(mode === "3d" ? "已切换至 3D 环幕视角" : "已切换至 2D 阅读视图");
+    if (!silent) {
+      showToast(finalMode === "3d" ? "已切换至 3D 环幕视角" : "已切换至 2D 阅读视图");
+    }
+  }
+
+  function initMobileModeGuard() {
+    if (mobileMedia.matches) {
+      setMode("2d", true);
+    }
+    const onChange = (e) => {
+      if (e.matches) {
+        setMode("2d", true);
+      }
+    };
+    if (typeof mobileMedia.addEventListener === "function") {
+      mobileMedia.addEventListener("change", onChange);
+    } else if (typeof mobileMedia.addListener === "function") {
+      mobileMedia.addListener(onChange);
+    }
   }
 
   function recenterCamera() {
@@ -1224,6 +1245,7 @@
     }, 1000);
   }
 
+  initMobileModeGuard();
   initHUD();
   initViewsCounter();
   bindEvents();

@@ -806,6 +806,10 @@ html[data-mode="2d"] .profile-hint {
   transform: translateX(0);
 }
 
+.circle-mobile-label {
+  display: none;
+}
+
 /* Quick Stats 卡片 */
 .card-header-bar {
   display: flex;
@@ -2145,5 +2149,309 @@ html[data-mode="2d"] .fov-bar {
 
   html[data-mode="2d"][data-reading="true"] .win-toc {
     position: static;
+  }
+}
+
+/* ==================== 手机端专属 2D 排版适配 ==================== */
+@media (max-width: 768px) {
+  /* 手机端默认 2D，隐藏 3D 专属切换与视野控件 */
+  .mode-switch,
+  .view-orb-btn,
+  .fov-bar,
+  .view-dock,
+  .profile-hint {
+    display: none !important;
+  }
+
+  .hud-top {
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    align-items: center;
+  }
+
+  .hp-hud {
+    padding: 5px 11px 4px;
+    border-radius: 10px;
+  }
+
+  .hp-name {
+    font-size: 13px;
+  }
+
+  .hp-year {
+    font-size: 11.5px;
+  }
+
+  .views-pill {
+    padding: 5px 10px;
+    gap: 5px;
+  }
+
+  .views-label {
+    display: none;
+  }
+
+  .views-num {
+    font-size: 13px;
+  }
+
+  html[data-mode="2d"] .vr-stage {
+    padding: 66px 12px 76px;
+  }
+
+  /* 手机端单列重排：个人卡片+主导航 -> 主阅读区 -> 统计/热力图/近期文章/碎碎念 -> 站点信息 */
+  html[data-mode="2d"] .vr-wing {
+    display: contents;
+  }
+
+  html[data-mode="2d"] .vr-ring {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "profile"
+      "main"
+      "quick"
+      "heatmap"
+      "recent"
+      "memo"
+      "footer";
+    gap: 12px;
+  }
+
+  html[data-mode="2d"] .win-profile   { grid-area: profile; }
+  html[data-mode="2d"] .win-main      { grid-area: main; }
+  html[data-mode="2d"] .win-quick     { grid-area: quick; }
+  html[data-mode="2d"] .win-heatmap   { grid-area: heatmap; }
+  html[data-mode="2d"] .win-recent    { grid-area: recent; }
+  html[data-mode="2d"] .win-memo-side { grid-area: memo; }
+  html[data-mode="2d"] .win-footer    { grid-area: footer; }
+
+  html[data-mode="2d"][data-reading="true"] .vr-ring {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "toc"
+      "main";
+    gap: 12px;
+  }
+
+  html[data-mode="2d"][data-reading="true"] .win-profile,
+  html[data-mode="2d"][data-reading="true"] .win-quick,
+  html[data-mode="2d"][data-reading="true"] .win-footer,
+  html[data-mode="2d"][data-reading="true"] .win-heatmap,
+  html[data-mode="2d"][data-reading="true"] .win-recent,
+  html[data-mode="2d"][data-reading="true"] .win-memo-side {
+    display: none;
+  }
+
+  /* 个人卡片 + 横向 4 格主导航条 */
+  .profile-layout {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .profile-card {
+    width: 100%;
+    padding: 14px 14px 12px;
+  }
+
+  .circle-menu {
+    width: 100%;
+    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding-top: 0;
+  }
+
+  .circle-btn {
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    padding: 8px 4px;
+    gap: 4px;
+    flex-direction: column;
+    background: rgba(248, 250, 252, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    color: var(--text-sub);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+  }
+
+  .circle-btn:hover {
+    transform: none;
+  }
+
+  .circle-btn.active {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(229, 148, 26, 0.36);
+  }
+
+  .circle-tip {
+    display: none;
+  }
+
+  .circle-mobile-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  /* 手机端头像与 4 个信息芯片采用左圆右 2x2 网格，防挤压重叠 */
+  .avatar-diagram {
+    min-height: 0;
+    gap: 12px;
+    align-items: center;
+    padding: 4px 0;
+  }
+
+  .node-links-svg {
+    display: none;
+  }
+
+  .avatar-stage {
+    width: auto;
+    flex-shrink: 0;
+    gap: 6px;
+    padding-top: 0;
+  }
+
+  .avatar-orb {
+    width: 96px;
+    height: 96px;
+  }
+
+  .avatar-frame {
+    width: 78px;
+    height: 78px;
+  }
+
+  .avatar-caption {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+
+  .avatar-nodes {
+    position: static;
+    width: auto;
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .node-chip {
+    padding: 4px 7px;
+  }
+
+  /* 主内容区与文章阅读体验 */
+  .main-scroll {
+    padding: 16px 14px 20px;
+  }
+
+  .panel-title {
+    font-size: 22px;
+  }
+
+  .sub-card {
+    padding: 14px 13px;
+    margin-bottom: 12px;
+  }
+
+  .kpi-big {
+    font-size: 36px;
+  }
+
+  .kpi-row {
+    gap: 8px;
+  }
+
+  .kpi-item {
+    padding-right: 6px;
+  }
+
+  .kpi-item-val {
+    font-size: 19px;
+  }
+
+  .pulse-chart {
+    gap: 3px;
+    height: 100px;
+  }
+
+  .pulse-label {
+    font-size: 9px;
+  }
+
+  .article-body p {
+    font-size: 15px;
+    line-height: 1.85;
+  }
+
+  .article-actions {
+    gap: 10px;
+  }
+
+  /* 手机端阅读模式目录卡片紧凑化 */
+  .toc-card {
+    height: auto;
+  }
+
+  .toc-list {
+    max-height: 168px;
+  }
+
+  /* 底部控制栏紧凑适配 */
+  .hud-bottom {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .back-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .session-pill {
+    padding: 6px 10px 6px 0;
+    font-size: 12px;
+  }
+
+  .toast {
+    bottom: 58px;
+    max-width: calc(100vw - 24px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 390px) {
+  .avatar-diagram {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .avatar-nodes {
+    width: 100%;
+  }
+
+  .kpi-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .kpi-item {
+    border-right: none;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    padding-right: 0;
+    padding-bottom: 8px;
+  }
+
+  .kpi-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
   }
 }

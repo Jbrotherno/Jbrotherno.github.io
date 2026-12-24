@@ -20,8 +20,7 @@
     targetFocusZ: 0,
     dragging: false,
     lastX: 0,
-    lastY: 0,
-    floatEnabled: true
+    lastY: 0
   };
 
   let activeTab = "featured";
@@ -71,12 +70,21 @@
     const p = cfg.profile;
     const hudName = document.getElementById("hud-name");
     if (hudName) hudName.textContent = p.name;
+    const now = new Date();
+    const curYear = now.getFullYear();
+    const yearStart = new Date(curYear, 0, 1);
+    const yearEnd = new Date(curYear + 1, 0, 1);
+    const yearProgress = Math.min(100, Math.max(2, ((now - yearStart) / (yearEnd - yearStart)) * 100));
+    const dayOfYear = Math.floor((now - yearStart) / 86400000) + 1;
+    const eraPrefix = p.eraPrefix || "A.D.";
+
     const hudHpText = document.getElementById("hud-hp-text");
-    if (hudHpText) hudHpText.textContent = `${p.hpCurrent} / ${p.hpMax}`;
+    if (hudHpText) hudHpText.textContent = `${eraPrefix} ${curYear}`;
     const hudHpFill = document.getElementById("hud-hp-fill");
-    if (hudHpFill) {
-      const pct = Math.min(100, Math.max(8, ((p.hpCurrent - 2000) / Math.max(1, p.hpMax - 2000)) * 100));
-      hudHpFill.style.width = `${pct.toFixed(1)}%`;
+    if (hudHpFill) hudHpFill.style.width = `${yearProgress.toFixed(1)}%`;
+    const hpHudEl = document.getElementById("hp-hud");
+    if (hpHudEl) {
+      hpHudEl.title = `${curYear} 年第 ${dayOfYear} 天 · 年度进度 ${Math.round(yearProgress)}%`;
     }
     document.getElementById("profile-name").textContent = p.name;
     const handleEl = document.getElementById("profile-handle");
@@ -504,10 +512,12 @@
       cam.targetFocusZ = 0;
       cam.targetX = 0;
       cam.targetY = 0;
+      if (notifyCanvasStateChange) notifyCanvasStateChange();
     } else if (isReadingMode) {
       isReadingMode = false;
       cam.targetFovOffset = savedHomeFovOffset;
       cam.targetFocusZ = 0;
+      if (notifyCanvasStateChange) notifyCanvasStateChange();
     }
   }
 
@@ -1027,6 +1037,7 @@
   function recenterCamera() {
     cam.targetX = 0;
     cam.targetY = 0;
+    if (notifyCanvasStateChange) notifyCanvasStateChange();
     showToast("视角已回正");
   }
 
@@ -1060,8 +1071,9 @@
         }
         e.preventDefault();
         const step = -Math.sign(e.deltaY) * 26;
-        // 仅限制缩小下限（50%），放大上限放宽至 500%（+1000）
+        // 缩小下限 50%（-200），放大上限 250%（+600）
         cam.targetFovOffset = Math.max(-200, Math.min(600, cam.targetFovOffset + step));
+        if (notifyCanvasStateChange) notifyCanvasStateChange();
         showFovToast();
       },
       { passive: false }
@@ -1072,6 +1084,7 @@
       resetFovDockBtn.addEventListener("click", () => {
         cam.targetFovOffset = 0;
         viewDockEl.hidden = true;
+        if (notifyCanvasStateChange) notifyCanvasStateChange();
         showToast("FOV 已重置为 100%");
       });
     }
@@ -1117,12 +1130,6 @@
       viewDockEl.hidden = true;
     });
 
-    document.getElementById("toggle-float-btn").addEventListener("click", (e) => {
-      cam.floatEnabled = !cam.floatEnabled;
-      e.target.textContent = cam.floatEnabled ? "暂停漂浮" : "恢复漂浮";
-      showToast(cam.floatEnabled ? "已恢复微幅漂浮" : "已暂停漂浮动画");
-    });
-
     document.getElementById("switch-mode-dock-btn").addEventListener("click", () => {
       const next = htmlEl.getAttribute("data-mode") === "3d" ? "2d" : "3d";
       setMode(next);
@@ -1160,6 +1167,7 @@
       cam.lastY = e.clientY;
       cam.targetY = Math.max(-24, Math.min(24, cam.targetY - dx * 0.09));
       cam.targetX = Math.max(-11, Math.min(11, cam.targetX + dy * 0.07));
+      if (notifyCanvasStateChange) notifyCanvasStateChange();
     });
 
     window.addEventListener("pointerup", () => {
@@ -1168,189 +1176,108 @@
     });
   }
 
-  // ==================== 4. Canvas 日/夜全景图背景（按需懒加载 + 2D/后台自动休眠） ====================
+  // ==================== 4. GPU 硬件合成背景层 + 惯性停稳自动休眠（零持续重绘） ====================
   function initCanvas() {
-    const canvas = document.getElementById("bg-canvas");
-    const ctx = canvas.getContext("2d", { alpha: false });
+    const bgImg = document.getElementById("bg-img");
+    if (!bgImg) return;
+
+    const bgCfg = cfg.background || {};
     let w = window.innerWidth;
     let h = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let vignetteLight = null;
-    let vignetteDark = null;
     let rafId = null;
     let lastRingTransform = "";
+    let lastBgTransform = "";
+    let activeBgSrc = "";
 
-    function rebuildVignettes() {
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-      const r0 = Math.min(w, h) * 0.35;
-      const r1 = Math.max(w, h) * 0.78;
-
-      vignetteLight = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
-      vignetteLight.addColorStop(0, "rgba(10, 15, 28, 0)");
-      vignetteLight.addColorStop(1, "rgba(15, 23, 42, 0.24)");
-
-      vignetteDark = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
-      vignetteDark.addColorStop(0, "rgba(10, 15, 28, 0)");
-      vignetteDark.addColorStop(1, "rgba(6, 10, 22, 0.38)");
-    }
-
-    function resizeCanvas() {
-      w = window.innerWidth;
-      h = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      rebuildVignettes();
-      renderOnceOrResume();
-    }
-
-    // 按需懒加载日/夜背景图（手机端使用 1280px 轻量版，首次仅加载当前主题，显存减半）
-    const isSmallScreen = () => window.innerWidth <= 768;
-    const bgCfg = cfg.background || {};
-    const panoState = {
-      day: { img: null, ready: false, loading: false },
-      night: { img: null, ready: false, loading: false }
-    };
-
-    function ensurePanoLoaded(kind) {
-      const slot = panoState[kind];
-      if (slot.ready || slot.loading) return;
-      slot.loading = true;
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
-        slot.img = img;
-        slot.ready = true;
-        slot.loading = false;
-        renderOnceOrResume();
-      };
-      img.onerror = () => {
-        slot.loading = false;
-      };
-      if (kind === "dark" || kind === "night") {
-        img.src = (isSmallScreen() && bgCfg.panoramaDarkMobileUrl) || bgCfg.panoramaDarkUrl || "image/bg-night.webp";
-      } else {
-        img.src = (isSmallScreen() && bgCfg.panoramaMobileUrl) || bgCfg.panoramaUrl || "image/bg-day.webp";
+    function getTargetBgSrc() {
+      const isDark = htmlEl.getAttribute("data-theme") === "dark";
+      const isSmall = w <= 768;
+      if (isDark) {
+        return (isSmall && bgCfg.panoramaDarkMobileUrl) || bgCfg.panoramaDarkUrl || "image/bg-night.webp";
       }
+      return (isSmall && bgCfg.panoramaMobileUrl) || bgCfg.panoramaUrl || "image/bg-day.webp";
     }
 
-    const motes = Array.from({ length: 30 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      r: Math.random() * 2.0 + 0.7,
-      vy: -(Math.random() * 0.00018 + 0.00006),
-      vx: (Math.random() - 0.5) * 0.0001,
-      a: Math.random() * 0.45 + 0.18
-    }));
+    function syncBgSource() {
+      const src = getTargetBgSrc();
+      if (src === activeBgSrc) return;
+      activeBgSrc = src;
+      bgImg.src = src;
+    }
 
-    function drawPanorama(img, is3D, isDark, zoomScale) {
-      const iw = img.naturalWidth;
-      const ih = img.naturalHeight;
-      if (!iw || !ih) return { yawShift: 0, pitchShift: 0 };
+    bgImg.addEventListener("load", () => {
+      bgImg.classList.add("ready");
+      wakeLoop();
+    });
 
-      const usableTop = ih * 0.05;
-      const usableH = ih * 0.85;
+    function applyFrame() {
+      const is3D = htmlEl.getAttribute("data-mode") === "3d";
+      syncBgSource();
 
+      if (!is3D) {
+        const staticBg = "translate3d(-50%, -50%, 0) scale(1.04)";
+        if (staticBg !== lastBgTransform) {
+          bgImg.style.transform = staticBg;
+          lastBgTransform = staticBg;
+        }
+        return false; // 2D 模式只需同步一次，立即休眠
+      }
+
+      cam.rotX += (cam.targetX - cam.rotX) * 0.12;
+      cam.rotY += (cam.targetY - cam.rotY) * 0.12;
+      cam.fovOffset += (cam.targetFovOffset - cam.fovOffset) * 0.14;
+      cam.focusZ += (cam.targetFocusZ - cam.focusZ) * 0.12;
+
+      const settled =
+        !cam.dragging &&
+        Math.abs(cam.targetX - cam.rotX) < 0.015 &&
+        Math.abs(cam.targetY - cam.rotY) < 0.015 &&
+        Math.abs(cam.targetFovOffset - cam.fovOffset) < 0.15 &&
+        Math.abs(cam.targetFocusZ - cam.focusZ) < 0.15;
+
+      if (settled) {
+        cam.rotX = cam.targetX;
+        cam.rotY = cam.targetY;
+        cam.fovOffset = cam.targetFovOffset;
+        cam.focusZ = cam.targetFocusZ;
+      }
+
+      const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
+      const totalOffset = cam.fovOffset + cam.focusZ;
+      const safeZ = Math.min(720, Math.max(240, baseZ + Math.min(totalOffset, 160) * 0.65));
+      const zoomScale = Math.max(0.68, Math.min(2.15, 1 + (totalOffset / 400) * 0.58));
+
+      const pivotZ = 680;
+      const depthOffset = safeZ - pivotZ;
+      const nextRing = `translateZ(${pivotZ}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg) translateZ(${depthOffset.toFixed(1)}px) scale(${zoomScale.toFixed(4)})`;
+      if (nextRing !== lastRingTransform) {
+        ringEl.style.transform = nextRing;
+        lastRingTransform = nextRing;
+      }
+
+      // 纯 GPU 硬件合成平移缩放背景，零像素重绘，确保边缘绝不露黑边
       const effectiveRadius = 920;
       const maxYawPx = Math.tan((24 * Math.PI) / 180) * effectiveRadius;
       const maxPitchPx = Math.tan((11 * Math.PI) / 180) * effectiveRadius;
+      const minScaleX = (w + maxYawPx * 2 + 24) / Math.max(1, w);
+      const minScaleY = (h + maxPitchPx * 2 + 24) / Math.max(1, h);
+      const fovScale = Math.max(0.96, Math.min(1.55, 1.0 + (zoomScale - 1) * 0.35));
+      const bgScale = Math.max(minScaleX, minScaleY, fovScale);
 
-      const fovScale = is3D ? Math.max(0.96, Math.min(1.55, 1.0 + (zoomScale - 1) * 0.35)) : 1.0;
-      const minScaleX = is3D ? (w + maxYawPx * 2 + 24) / iw : (w * 1.04) / iw;
-      const minScaleY = is3D ? (h + maxPitchPx * 2 + 24) / usableH : (h * 1.04) / usableH;
-      const coverScale = Math.max(minScaleX, minScaleY, Math.max(w / iw, h / usableH) * fovScale);
+      const yawShift = -Math.tan((cam.rotY * Math.PI) / 180) * effectiveRadius;
+      const pitchShift = Math.tan((cam.rotX * Math.PI) / 180) * effectiveRadius;
+      const maxOffX = Math.max(0, (bgScale - 1) * w * 0.5);
+      const maxOffY = Math.max(0, (bgScale - 1) * h * 0.5);
+      const tx = Math.max(-maxOffX, Math.min(maxOffX, yawShift));
+      const ty = Math.max(-maxOffY, Math.min(maxOffY, pitchShift));
 
-      const drawW = iw * coverScale;
-      const drawH = usableH * coverScale;
-
-      const rotYRad = (cam.rotY * Math.PI) / 180;
-      const rotXRad = (cam.rotX * Math.PI) / 180;
-      const yawShift = is3D ? -Math.tan(rotYRad) * effectiveRadius : 0;
-      const pitchShift = is3D ? Math.tan(rotXRad) * effectiveRadius : 0;
-
-      const maxOffsetX = Math.max(0, (drawW - w) * 0.5);
-      const maxOffsetY = Math.max(0, (drawH - h) * 0.5);
-      const drawX = (w - drawW) * 0.5 + Math.max(-maxOffsetX, Math.min(maxOffsetX, yawShift));
-      const drawY = (h - drawH) * 0.5 + Math.max(-maxOffsetY, Math.min(maxOffsetY, pitchShift));
-
-      ctx.drawImage(img, 0, usableTop, iw, usableH, drawX, drawY, drawW, drawH);
-
-      ctx.fillStyle = isDark ? vignetteDark : vignetteLight;
-      ctx.fillRect(0, 0, w, h);
-
-      return { yawShift, pitchShift };
-    }
-
-    function drawFrame(now) {
-      const t = now * 0.001;
-      const is3D = htmlEl.getAttribute("data-mode") === "3d";
-      const isDark = htmlEl.getAttribute("data-theme") === "dark";
-
-      // 仅按需加载当前主题对应的背景图
-      ensurePanoLoaded(isDark ? "night" : "day");
-
-      let zoomScale = 1;
-      if (is3D) {
-        const isReading = htmlEl.getAttribute("data-reading") === "true";
-        const floatAmp = isReading ? 0.14 : 1;
-        const floatX = cam.floatEnabled ? Math.sin(t * 0.55) * 0.45 * floatAmp : 0;
-        const floatY = cam.floatEnabled ? Math.cos(t * 0.42) * 0.65 * floatAmp : 0;
-        cam.rotX += (cam.targetX + floatX - cam.rotX) * 0.08;
-        cam.rotY += (cam.targetY + floatY - cam.rotY) * 0.08;
-        cam.fovOffset += (cam.targetFovOffset - cam.fovOffset) * 0.12;
-        cam.focusZ += (cam.targetFocusZ - cam.focusZ) * 0.1;
-
-        const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
-        const totalOffset = cam.fovOffset + cam.focusZ;
-        const safeZ = Math.min(720, Math.max(240, baseZ + Math.min(totalOffset, 160) * 0.65));
-        zoomScale = Math.max(0.68, Math.min(2.15, 1 + (totalOffset / 400) * 0.58));
-
-        const pivotZ = 680;
-        const depthOffset = safeZ - pivotZ;
-        const nextTransform = `translateZ(${pivotZ}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg) translateZ(${depthOffset.toFixed(1)}px) scale(${zoomScale.toFixed(4)})`;
-        if (nextTransform !== lastRingTransform) {
-          ringEl.style.transform = nextTransform;
-          lastRingTransform = nextTransform;
-        }
+      const nextBg = `translate3d(calc(-50% + ${tx.toFixed(1)}px), calc(-50% + ${ty.toFixed(1)}px), 0) scale(${bgScale.toFixed(4)})`;
+      if (nextBg !== lastBgTransform) {
+        bgImg.style.transform = nextBg;
+        lastBgTransform = nextBg;
       }
 
-      const activePano = isDark
-        ? (panoState.night.ready ? panoState.night.img : (panoState.day.ready ? panoState.day.img : null))
-        : (panoState.day.ready ? panoState.day.img : (panoState.night.ready ? panoState.night.img : null));
-
-      let shift = { yawShift: 0, pitchShift: 0 };
-      if (activePano) {
-        shift = drawPanorama(activePano, is3D, isDark, zoomScale);
-      } else {
-        const fallback = ctx.createLinearGradient(0, 0, 0, h);
-        fallback.addColorStop(0, isDark ? "#0b1224" : "#3a557c");
-        fallback.addColorStop(1, isDark ? "#1a263f" : "#9db2c8");
-        ctx.fillStyle = fallback;
-        ctx.fillRect(0, 0, w, h);
-      }
-
-      // 仅在 3D 模式下渲染飘动微光粒子（2D/手机端保持纯静止背景零持续重绘）
-      if (is3D) {
-        const rgb = isDark ? "219, 234, 254" : "255, 244, 214";
-        const alphaScale = isDark ? 0.72 : 0.65;
-        motes.forEach((m) => {
-          m.y += m.vy;
-          m.x += m.vx;
-          if (m.y < -0.05) m.y = 1.05;
-          if (m.x < -0.05) m.x = 1.05;
-          if (m.x > 1.05) m.x = -0.05;
-          ctx.fillStyle = `rgba(${rgb}, ${(m.a * alphaScale).toFixed(2)})`;
-          ctx.beginPath();
-          const mx = ((m.x * w + shift.yawShift * 0.85) % w + w) % w;
-          const my = ((m.y * h + shift.pitchShift * 0.85) % h + h) % h;
-          ctx.arc(mx, my, m.r, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      }
+      return !settled;
     }
 
     function stopLoop() {
@@ -1360,34 +1287,35 @@
       }
     }
 
-    function loop(now) {
+    function loop() {
       rafId = null;
       if (document.hidden) return;
-      drawFrame(now);
-      if (htmlEl.getAttribute("data-mode") === "3d") {
+      const keepRunning = applyFrame();
+      if (keepRunning) {
         rafId = requestAnimationFrame(loop);
       }
     }
 
-    function renderOnceOrResume() {
-      stopLoop();
-      if (document.hidden) return;
-      if (htmlEl.getAttribute("data-mode") === "3d") {
-        rafId = requestAnimationFrame(loop);
-      } else {
-        // 2D / 手机端只绘制当前静态帧后立即休眠，CPU/GPU 占用归零
-        drawFrame(performance.now());
-      }
+    function wakeLoop() {
+      if (document.hidden || rafId !== null) return;
+      rafId = requestAnimationFrame(loop);
     }
 
-    notifyCanvasStateChange = renderOnceOrResume;
-    window.addEventListener("resize", resizeCanvas);
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) stopLoop();
-      else renderOnceOrResume();
+    notifyCanvasStateChange = wakeLoop;
+
+    window.addEventListener("resize", () => {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      wakeLoop();
     });
 
-    resizeCanvas();
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopLoop();
+      else wakeLoop();
+    });
+
+    syncBgSource();
+    wakeLoop();
   }
 
   // ==================== 5. 访客互动：浏览量 / 点赞 / 评论 ====================

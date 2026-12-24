@@ -10,17 +10,20 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- 3D 星空浮空城 Canvas 背景 -->
-  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <!-- GPU 硬件合成日/夜全景背景层（零 Canvas 每帧重绘开销） -->
+  <div class="bg-layer" id="bg-layer" aria-hidden="true">
+    <img class="bg-img" id="bg-img" src="" alt="" draggable="false" decoding="async" />
+    <div class="bg-vignette"></div>
+  </div>
 
   <!-- 顶部 HUD 浮层 -->
   <header class="hud-top">
-    <div class="hp-hud" aria-label="博主状态条">
+    <div class="hp-hud" id="hp-hud" aria-label="站点年份纪元">
       <div class="hp-hud-row">
         <span class="hp-dot"></span>
         <span class="hp-name" id="hud-name">Jason</span>
         <span class="hp-sep">·</span>
-        <span class="hp-year" id="hud-hp-text">2026 / 2077</span>
+        <span class="hp-year" id="hud-hp-text">A.D. 2026</span>
       </div>
       <div class="hp-mini-track" aria-hidden="true">
         <div class="hp-mini-fill" id="hud-hp-fill"></div>
@@ -274,7 +277,6 @@
     <div class="view-dock" id="view-dock" hidden>
       <button type="button" class="dock-btn" id="recenter-btn">视角回正</button>
       <button type="button" class="dock-btn" id="reset-fov-dock-btn">重置 FOV</button>
-      <button type="button" class="dock-btn" id="toggle-float-btn">暂停漂浮</button>
       <button type="button" class="dock-btn" id="switch-mode-dock-btn">切换 2D/3D</button>
     </div>
 

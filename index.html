@@ -168,7 +168,10 @@
         <div class="glass-card toc-card">
           <div class="card-header-bar">
             <span class="bar-title">Reading Nav</span>
-            <span class="toc-mode-tag">FOCUS</span>
+            <div class="toc-head-right">
+              <span class="toc-mode-tag">FOCUS</span>
+              <button type="button" class="toc-drawer-close" id="toc-drawer-close" aria-label="关闭目录">×</button>
+            </div>
           </div>
           <div class="toc-tabs" id="toc-tabs">
             <button type="button" class="toc-tab-btn" data-toc-tab="status">主页</button>
@@ -252,6 +255,13 @@
           <path d="M15 18l-6-6 6-6"></path>
         </svg>
       </button>
+      <button type="button" class="mobile-toc-btn" id="mobile-toc-btn" aria-label="打开文章目录">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path d="M4 6h16M4 12h12M4 18h8"></path>
+        </svg>
+        <span>目录</span>
+        <span class="mobile-toc-pct" id="mobile-toc-pct">0%</span>
+      </button>
     </div>
 
     <div class="fov-bar" id="fov-bar" aria-label="FOV 视野调节">
@@ -277,6 +287,9 @@
       <span class="session-time" id="session-time">00:00:00</span>
     </div>
   </footer>
+
+  <!-- 手机端侧边目录抽屉遮罩 -->
+  <div class="toc-backdrop" id="toc-backdrop" hidden></div>
 
   <!-- 文章图片灯箱放大预览 -->
   <div class="img-lightbox" id="img-lightbox" hidden role="dialog" aria-modal="true" aria-label="图片放大预览">

@@ -1363,6 +1363,18 @@ html[data-mode="2d"] .profile-hint {
   flex-direction: column;
 }
 
+.toc-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toc-drawer-close,
+.mobile-toc-btn,
+.toc-backdrop {
+  display: none;
+}
+
 .toc-mode-tag {
   font-family: var(--font-display);
   font-size: 10px;
@@ -2281,10 +2293,95 @@ html[data-mode="2d"] .fov-bar {
 
   html[data-mode="2d"][data-reading="true"] .vr-ring {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "toc"
-      "main";
+    grid-template-areas: "main";
     gap: 12px;
+  }
+
+  /* 手机端阅读目录改为左侧滑出抽屉，正文直接置顶不浪费空间 */
+  html[data-mode="2d"][data-reading="true"] .win-toc {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(82vw, 300px);
+    height: 100%;
+    z-index: 70;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 0 calc(14px + env(safe-area-inset-bottom, 0px)) 12px;
+    transform: translateX(-110%) !important;
+    transition: transform 0.38s cubic-bezier(0.22, 1.12, 0.36, 1) !important;
+    pointer-events: none;
+  }
+
+  html[data-mode="2d"][data-reading="true"][data-toc-open="true"] .win-toc {
+    transform: translateX(0) !important;
+    pointer-events: auto;
+  }
+
+  html[data-mode="2d"][data-reading="true"] .toc-card {
+    height: 100%;
+    box-shadow: 0 20px 50px rgba(8, 15, 28, 0.45);
+  }
+
+  html[data-mode="2d"][data-reading="true"] .toc-list {
+    max-height: none;
+  }
+
+  .toc-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--text-sub);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .toc-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(10, 15, 28, 0.5);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  .toc-backdrop[hidden] {
+    display: none;
+  }
+
+  html[data-reading="true"] .mobile-toc-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid rgba(229, 148, 26, 0.5);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(10px);
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+  }
+
+  .mobile-toc-btn svg {
+    color: var(--amber);
+  }
+
+  .mobile-toc-pct {
+    font-family: var(--font-display);
+    font-size: 11.5px;
+    color: var(--amber);
+    font-variant-numeric: tabular-nums;
   }
 
   html[data-mode="2d"][data-reading="true"] .win-profile,

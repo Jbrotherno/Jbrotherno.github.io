@@ -338,16 +338,8 @@
     `;
   }
 
-  function setMobileTocOpen(open) {
-    const isOpen = Boolean(open);
-    htmlEl.setAttribute("data-toc-open", isOpen ? "true" : "false");
-    const backdrop = document.getElementById("toc-backdrop");
-    if (backdrop) backdrop.hidden = !isOpen;
-  }
-
   function setReadingFocus(isReading) {
     htmlEl.setAttribute("data-reading", isReading ? "true" : "false");
-    if (!isReading) setMobileTocOpen(false);
     if (isReading) {
       if (!isReadingMode) {
         savedHomeFovOffset = cam.targetFovOffset;
@@ -445,10 +437,8 @@
     }
     const pctEl = document.getElementById("toc-progress-pct");
     const fillEl = document.getElementById("toc-progress-fill");
-    const mobilePctEl = document.getElementById("mobile-toc-pct");
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (fillEl) fillEl.style.width = `${pct}%`;
-    if (mobilePctEl) mobilePctEl.textContent = `${pct}%`;
 
     // 2. 联动高亮当前阅读章节（点击跳转后的短暂平滑滚动期间跳过覆盖）
     if (!tocHeadings.length || Date.now() < tocClickLockUntil) return;
@@ -507,7 +497,6 @@
         if (!target) return;
         tocClickLockUntil = Date.now() + 500;
         tocListEl.querySelectorAll(".toc-link").forEach((el) => el.classList.toggle("active", el === btn));
-        setMobileTocOpen(false);
         if (isInnerScrollMode()) {
           const top = Math.max(0, getOffsetTopWithin(target, mainScrollEl) - 18);
           mainScrollEl.scrollTo({ top, behavior: "smooth" });
@@ -553,7 +542,6 @@
   }
 
   function openPost(postId) {
-    setMobileTocOpen(false);
     activeTab = "posts";
     activePostId = postId;
     document.querySelectorAll(".circle-btn").forEach((b) => {
@@ -819,24 +807,8 @@
     });
 
     document.querySelectorAll("[data-toc-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        setMobileTocOpen(false);
-        switchTab(btn.dataset.tocTab);
-      });
+      btn.addEventListener("click", () => switchTab(btn.dataset.tocTab));
     });
-
-    // 手机端侧边目录抽屉开关
-    const mobileTocBtn = document.getElementById("mobile-toc-btn");
-    const tocDrawerClose = document.getElementById("toc-drawer-close");
-    const tocBackdrop = document.getElementById("toc-backdrop");
-    if (mobileTocBtn) {
-      mobileTocBtn.addEventListener("click", () => {
-        const isOpen = htmlEl.getAttribute("data-toc-open") === "true";
-        setMobileTocOpen(!isOpen);
-      });
-    }
-    if (tocDrawerClose) tocDrawerClose.addEventListener("click", () => setMobileTocOpen(false));
-    if (tocBackdrop) tocBackdrop.addEventListener("click", () => setMobileTocOpen(false));
 
     // 底部一键回到主页按钮
     const homeBtn = document.getElementById("home-btn");

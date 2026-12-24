@@ -487,7 +487,6 @@ html[data-mode="2d"] .main-card {
   min-width: 0;
   max-width: 100%;
   isolation: isolate;
-  transform: translateZ(0);
 }
 
 .glass-card::before {

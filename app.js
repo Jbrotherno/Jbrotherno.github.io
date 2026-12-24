@@ -148,21 +148,41 @@
   function buildHeatmapCells(year, activity) {
     const firstDay = new Date(year, 0, 1);
     const startOffset = (firstDay.getDay() + 6) % 7; // 周一=0 ... 周日=6
-    const cells = [];
+    const days = [];
     for (let p = 0; p < startOffset; p++) {
-      cells.push(`<div class="hm-cell hm-pad" aria-hidden="true"></div>`);
+      days.push(null);
     }
     for (let i = 0; i < 365; i++) {
       const d = new Date(year, 0, 1 + i);
-      const iso = formatLocalISO(d);
-      const words = activity[iso] || 0;
-      let level = 0;
-      if (words >= 2500) level = 4;
-      else if (words >= 1700) level = 3;
-      else if (words >= 1000) level = 2;
-      else if (words > 0) level = 1;
-      cells.push(`<div class="hm-cell" data-level="${level}" title="${iso} · ${words} 字"></div>`);
+      days.push(formatLocalISO(d));
     }
+    while (days.length % 7 !== 0) {
+      days.push(null);
+    }
+
+    // 按周分组后倒序（镜像）：最新一周在最左侧，方便一眼看到最近更新
+    const weeks = [];
+    for (let i = 0; i < days.length; i += 7) {
+      weeks.push(days.slice(i, i + 7));
+    }
+    weeks.reverse();
+
+    const cells = [];
+    weeks.forEach((week) => {
+      week.forEach((iso) => {
+        if (!iso) {
+          cells.push(`<div class="hm-cell hm-pad" aria-hidden="true"></div>`);
+          return;
+        }
+        const words = activity[iso] || 0;
+        let level = 0;
+        if (words >= 2500) level = 4;
+        else if (words >= 1700) level = 3;
+        else if (words >= 1000) level = 2;
+        else if (words > 0) level = 1;
+        cells.push(`<div class="hm-cell" data-level="${level}" title="${iso} · ${words} 字"></div>`);
+      });
+    });
     return cells.join("");
   }
 
@@ -176,13 +196,6 @@
     gridEl.innerHTML = buildHeatmapCells(2026, activity);
     if (metaEl) {
       metaEl.textContent = `${entries.length}天 · ${(totalWords / 1000).toFixed(1)}K字`;
-    }
-    // 默认滚动到右侧（最新月份 12 月）
-    const wrap = gridEl.parentElement;
-    if (wrap) {
-      requestAnimationFrame(() => {
-        wrap.scrollLeft = wrap.scrollWidth;
-      });
     }
   }
 
@@ -446,7 +459,7 @@
       <div class="sub-card">
         <div class="sub-card-head">
           <div class="sub-card-title">Publish Calendar</div>
-          <div class="sub-card-desc">每一天留下的文字脚印（悬停查看详情）</div>
+          <div class="sub-card-desc">最新记录在最左侧，向右回溯全年（悬停查看详情）</div>
         </div>
         <div class="heatmap-year-row">
           <span class="heatmap-year">2026</span>
@@ -1165,7 +1178,7 @@
 
     window.addEventListener("resize", resizeCanvas);
 
-    function drawPanorama(img, is3D, isDark, finalZ) {
+    function drawPanorama(img, is3D, isDark, zoomScale) {
       const iw = img.naturalWidth;
       const ih = img.naturalHeight;
       if (!iw || !ih) return;
@@ -1174,13 +1187,13 @@
       const usableTop = ih * 0.05;
       const usableH = ih * 0.85;
 
-      // 摄像机绕眼球原点(perspective=1150px)纯旋转时，无穷远背景的严格透视位移为 perspective * tan(rot)
-      const perspective = 1150;
-      const maxYawPx = Math.tan((24 * Math.PI) / 180) * perspective;
-      const maxPitchPx = Math.tan((11 * Math.PI) / 180) * perspective;
+      // 与 3D 视角旋转保持一致的透视位移
+      const effectiveRadius = 920;
+      const maxYawPx = Math.tan((24 * Math.PI) / 180) * effectiveRadius;
+      const maxPitchPx = Math.tan((11 * Math.PI) / 180) * effectiveRadius;
 
       // 随 FOV 轻微联动缩放，并保证四周余量足以覆盖完整转头视野（不露黑边、不撞边）
-      const fovScale = is3D ? Math.max(0.96, Math.min(1.85, 1.0 + (cam.fovOffset / 400) * 0.18)) : 1.0;
+      const fovScale = is3D ? Math.max(0.96, Math.min(1.55, 1.0 + (zoomScale - 1) * 0.35)) : 1.0;
       const minScaleX = is3D ? (w + maxYawPx * 2 + 24) / iw : (w * 1.04) / iw;
       const minScaleY = is3D ? (h + maxPitchPx * 2 + 24) / usableH : (h * 1.04) / usableH;
       const coverScale = Math.max(minScaleX, minScaleY, Math.max(w / iw, h / usableH) * fovScale);
@@ -1190,8 +1203,8 @@
 
       const rotYRad = (cam.rotY * Math.PI) / 180;
       const rotXRad = (cam.rotX * Math.PI) / 180;
-      const yawShift = is3D ? -Math.tan(rotYRad) * perspective : 0;
-      const pitchShift = is3D ? Math.tan(rotXRad) * perspective : 0;
+      const yawShift = is3D ? -Math.tan(rotYRad) * effectiveRadius : 0;
+      const pitchShift = is3D ? Math.tan(rotXRad) * effectiveRadius : 0;
 
       const maxOffsetX = Math.max(0, (drawW - w) * 0.5);
       const maxOffsetY = Math.max(0, (drawH - h) * 0.5);
@@ -1224,25 +1237,16 @@
       cam.focusZ += (cam.targetFocusZ - cam.focusZ) * 0.1;
 
       const is3D = htmlEl.getAttribute("data-mode") === "3d";
-      const perspective = 1150;
       const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
       const totalOffset = cam.fovOffset + cam.focusZ;
-      // 100%~180% 保持原线性推进手感；超过 180% 后采用平滑渐近曲线逼近面板前方安全距离，可放大至 500% 且绝不穿模
-      let finalZ;
-      if (totalOffset <= 320) {
-        finalZ = Math.max(200, baseZ + totalOffset);
-      } else {
-        const linearCap = baseZ + 320;
-        const maxSafeZ = 1780; // 面板在 -780，眼球在 1150，1780 距面板仅 150px（超大特写且不穿模）
-        const extra = totalOffset - 320;
-        const asymptote = (maxSafeZ - linearCap) * (1 - Math.exp(-extra / 480));
-        finalZ = linearCap + asymptote;
-      }
+      // 使用安全深度 + scale 组合实现最高 250% 缩放，彻底规避 Windows Chrome 在 Z≈perspective 奇点处的 3D 点击命中失效 Bug
+      const safeZ = Math.min(720, Math.max(240, baseZ + Math.min(totalOffset, 160) * 0.65));
+      const zoomScale = Math.max(0.68, Math.min(2.15, 1 + (totalOffset / 400) * 0.58));
 
       if (is3D) {
-        // 旋转中心严格置于观察者眼球原点(Z = perspective)：所有模块锚定在三维空间中不动，只有第一人称视角在转动
-        const depthOffset = finalZ - perspective;
-        ringEl.style.transform = `translateZ(${perspective}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg) translateZ(${depthOffset.toFixed(1)}px)`;
+        const pivotZ = 680; // 远离 perspective(1150px) 奇点平面，保证 Windows 下旋转缩放后按钮点击 100% 精准
+        const depthOffset = safeZ - pivotZ;
+        ringEl.style.transform = `translateZ(${pivotZ}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg) translateZ(${depthOffset.toFixed(1)}px) scale(${zoomScale.toFixed(4)})`;
       }
 
       const isDark = htmlEl.getAttribute("data-theme") === "dark";
@@ -1252,7 +1256,7 @@
 
       let shift = { yawShift: 0, pitchShift: 0 };
       if (activePano) {
-        shift = drawPanorama(activePano, is3D, isDark, finalZ) || shift;
+        shift = drawPanorama(activePano, is3D, isDark, zoomScale) || shift;
       } else {
         const fallback = ctx.createLinearGradient(0, 0, 0, h);
         fallback.addColorStop(0, isDark ? "#0b1224" : "#3a557c");

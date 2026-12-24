@@ -14,6 +14,10 @@
     targetX: 0,
     targetY: 0,
     z: 690,
+    fovOffset: 0,
+    targetFovOffset: 0,
+    focusZ: 0,
+    targetFocusZ: 0,
     dragging: false,
     lastX: 0,
     lastY: 0,
@@ -22,7 +26,11 @@
 
   let activeTab = "status";
   let activePostId = null;
+  let activeCategory = "全部";
   let toastTimer = null;
+  let tocHeadings = [];
+  let isReadingMode = false;
+  let savedHomeFovOffset = 0;
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -32,14 +40,69 @@
   }
 
   // ==================== 1. 初始化静态 HUD 信息 ====================
+  function computeDynamicQuickStats() {
+    const activity = cfg.calendarActivity || {};
+    const entries = Object.entries(activity).filter(([, w]) => w > 0);
+    const totalWords = entries.reduce((sum, [, w]) => sum + w, 0);
+    const months = new Set(entries.map(([d]) => d.slice(0, 7)));
+    const categories = new Set((cfg.posts || []).map((p) => p.category).filter(Boolean));
+    const createdStr = (cfg.profile && cfg.profile.siteCreatedAt) || "2026-12-01";
+    const createdDate = new Date(`${createdStr}T00:00:00`);
+    const now = new Date();
+    const uptimeDays = Math.max(1, Math.floor((now - createdDate) / 86400000) + 1);
+
+    return [
+      { id: "posts", label: "QUESTS", zh: "文章", value: (cfg.posts || []).length, targetTab: "posts" },
+      { id: "memos", label: "MESSAGES", zh: "碎碎念", value: (cfg.memos || []).length, targetTab: "memos" },
+      { id: "words", label: "WORDS", zh: "总字数", value: `${(totalWords / 1000).toFixed(1)}K`, targetTab: "status" },
+      { id: "topics", label: "TOPICS", zh: "分类", value: categories.size, targetTab: "posts" },
+      { id: "days", label: "UPTIME", zh: "驻留天数", value: uptimeDays, targetTab: "status" },
+      { id: "streak", label: "STREAK", zh: "活跃月", value: months.size, targetTab: "status" }
+    ];
+  }
+
   function initHUD() {
     const p = cfg.profile;
-    document.getElementById("hud-name").textContent = p.name;
-    document.getElementById("hud-lv").textContent = `LV: ${p.level}`;
-    document.getElementById("hud-hp-text").textContent = `${p.hpCurrent} / ${p.hpMax}`;
-    document.getElementById("hud-hp-fill").style.width = `${Math.min(100, (p.hpCurrent / p.hpMax) * 100)}%`;
-    document.getElementById("hud-uplink").textContent = `« ${p.location} »`;
+    const hudName = document.getElementById("hud-name");
+    if (hudName) hudName.textContent = p.name;
+    const hudHpText = document.getElementById("hud-hp-text");
+    if (hudHpText) hudHpText.textContent = `${p.hpCurrent} / ${p.hpMax}`;
+    const hudHpFill = document.getElementById("hud-hp-fill");
+    if (hudHpFill) {
+      const pct = Math.min(100, Math.max(8, ((p.hpCurrent - 2000) / Math.max(1, p.hpMax - 2000)) * 100));
+      hudHpFill.style.width = `${pct.toFixed(1)}%`;
+    }
     document.getElementById("profile-name").textContent = p.name;
+    const handleEl = document.getElementById("profile-handle");
+    if (handleEl && p.handle) handleEl.textContent = p.handle;
+    const taglineEl = document.getElementById("profile-tagline");
+    if (taglineEl && p.tagline) taglineEl.textContent = p.tagline;
+    const socialsEl = document.getElementById("profile-socials");
+    if (socialsEl && Array.isArray(p.links)) {
+      socialsEl.innerHTML = p.links
+        .map(
+          (l) =>
+            `<a class="social-chip" href="${l.url}" target="_blank" rel="noopener noreferrer" title="${l.label}">${l.label}</a>`
+        )
+        .join("");
+    }
+
+    // 渲染右翼常驻模块（热力图、近期文章、最新碎碎念）
+    renderSideHeatmap();
+    renderSideRecent();
+    renderSideMemo();
+
+    // System Info
+    if (cfg.systemInfo) {
+      const descEl = document.getElementById("system-desc");
+      const statusEl = document.getElementById("system-status");
+      const tagsEl = document.getElementById("system-tags");
+      if (descEl && cfg.systemInfo.description) descEl.textContent = cfg.systemInfo.description;
+      if (statusEl && cfg.systemInfo.status) statusEl.textContent = cfg.systemInfo.status;
+      if (tagsEl && Array.isArray(cfg.systemInfo.tags)) {
+        tagsEl.innerHTML = cfg.systemInfo.tags.map((t) => `<span>${t}</span>`).join("");
+      }
+    }
 
     // 左侧节点标签
     const nodesEl = document.getElementById("avatar-nodes");
@@ -53,9 +116,10 @@
       )
       .join("");
 
-    // Quick Stats 网格
+    // Quick Stats 网格（全动态真实统计）
     const quickEl = document.getElementById("quick-grid");
-    quickEl.innerHTML = cfg.quickStats
+    const stats = computeDynamicQuickStats();
+    quickEl.innerHTML = stats
       .map(
         (item) => `
         <button type="button" class="quick-cell" data-jump-tab="${item.targetTab}">
@@ -73,23 +137,23 @@
     });
   }
 
-  // ==================== 2. 主面板渲染 ====================
-  function renderStatusTab() {
-    const activity = cfg.calendarActivity || {};
-    const entries = Object.entries(activity);
-    const totalWords = entries.reduce((sum, [, w]) => sum + w, 0);
-    const peakEntry = entries.reduce(
-      (best, cur) => (cur[1] > best[1] ? cur : best),
-      ["2026-12-23", 0]
-    );
-    const totalItems = cfg.posts.length + cfg.memos.length;
+  function formatLocalISO(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
 
-    // 构造 2026 全年 52 周热力图
-    const startDate = new Date("2026-01-01T00:00:00");
+  function buildHeatmapCells(year, activity) {
+    const firstDay = new Date(year, 0, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7; // 周一=0 ... 周日=6
     const cells = [];
-    for (let i = 0; i < 364; i++) {
-      const d = new Date(startDate.getTime() + i * 86400000);
-      const iso = d.toISOString().slice(0, 10);
+    for (let p = 0; p < startOffset; p++) {
+      cells.push(`<div class="hm-cell hm-pad" aria-hidden="true"></div>`);
+    }
+    for (let i = 0; i < 365; i++) {
+      const d = new Date(year, 0, 1 + i);
+      const iso = formatLocalISO(d);
       const words = activity[iso] || 0;
       let level = 0;
       if (words >= 2500) level = 4;
@@ -98,13 +162,112 @@
       else if (words > 0) level = 1;
       cells.push(`<div class="hm-cell" data-level="${level}" title="${iso} · ${words} 字"></div>`);
     }
+    return cells.join("");
+  }
 
-    // 月度统计
+  function renderSideHeatmap() {
+    const gridEl = document.getElementById("side-heatmap-grid");
+    const metaEl = document.getElementById("side-heatmap-meta");
+    if (!gridEl) return;
+    const activity = cfg.calendarActivity || {};
+    const entries = Object.entries(activity).filter(([, w]) => w > 0);
+    const totalWords = entries.reduce((sum, [, w]) => sum + w, 0);
+    gridEl.innerHTML = buildHeatmapCells(2026, activity);
+    if (metaEl) {
+      metaEl.textContent = `${entries.length}天 · ${(totalWords / 1000).toFixed(1)}K字`;
+    }
+    // 默认滚动到右侧（最新月份 12 月）
+    const wrap = gridEl.parentElement;
+    if (wrap) {
+      requestAnimationFrame(() => {
+        wrap.scrollLeft = wrap.scrollWidth;
+      });
+    }
+  }
+
+  function renderSideRecent() {
+    const listEl = document.getElementById("side-recent-list");
+    if (!listEl) return;
+    const latest = (cfg.posts || []).slice(0, 3);
+    listEl.innerHTML = latest
+      .map(
+        (post) => `
+        <button type="button" class="side-recent-item" data-open-post="${post.id}">
+          <span class="side-recent-meta">${post.category} · ${post.date.slice(5)}</span>
+          <span class="side-recent-title">${post.title}</span>
+        </button>`
+      )
+      .join("");
+
+    listEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-open-post]");
+      if (!btn) return;
+      openPost(btn.dataset.openPost);
+    });
+  }
+
+  function renderSideMemo() {
+    const bodyEl = document.getElementById("side-memo-body");
+    if (!bodyEl) return;
+    const latest = (cfg.memos || [])[0];
+    if (!latest) {
+      bodyEl.innerHTML = `<p class="side-memo-text">暂无碎碎念</p>`;
+      return;
+    }
+    bodyEl.innerHTML = `
+      <div class="side-memo-meta">
+        <span class="memo-tag"># ${latest.tag}</span>
+        <span>${latest.date}</span>
+      </div>
+      <p class="side-memo-text">${latest.text}</p>
+      <button type="button" class="side-memo-more" id="side-memo-more-btn">查看全部碎碎念 →</button>
+    `;
+    const moreBtn = document.getElementById("side-memo-more-btn");
+    if (moreBtn) {
+      moreBtn.addEventListener("click", () => switchTab("memos"));
+    }
+  }
+
+  // ==================== 2. 主面板渲染 ====================
+  function renderStatusTab() {
+    const activity = cfg.calendarActivity || {};
+    const entries = Object.entries(activity)
+      .filter(([, w]) => w > 0)
+      .sort(([a], [b]) => a.localeCompare(b));
+    const totalWords = entries.reduce((sum, [, w]) => sum + w, 0);
+    const peakEntry = entries.reduce(
+      (best, cur) => (cur[1] > best[1] ? cur : best),
+      ["2026-12-23", 0]
+    );
+    const totalItems = cfg.posts.length + cfg.memos.length;
+
+    const cellsHtml = buildHeatmapCells(2026, activity);
+
+    // 月度统计与连续更新月数
     const monthly = new Array(12).fill(0);
     entries.forEach(([dateStr, words]) => {
       const m = parseInt(dateStr.slice(5, 7), 10) - 1;
       if (m >= 0 && m < 12) monthly[m] += words;
     });
+    const activeMonths = monthly.filter((v) => v > 0).length;
+    let longestStreak = 0;
+    let run = 0;
+    monthly.forEach((v) => {
+      if (v > 0) {
+        run += 1;
+        if (run > longestStreak) longestStreak = run;
+      } else {
+        run = 0;
+      }
+    });
+    let currentStreak = 0;
+    for (let i = 11; i >= 0; i--) {
+      if (monthly[i] > 0) currentStreak += 1;
+      else if (currentStreak > 0) break;
+    }
+
+    const rangeStart = entries.length ? entries[0][0] : "2026-12-01";
+    const rangeEnd = entries.length ? entries[entries.length - 1][0] : "2026-12-23";
     const maxMonth = Math.max(...monthly, 1);
 
     const pulseBars = monthly
@@ -123,16 +286,16 @@
         <h1 class="panel-title">Player Status</h1>
         <span class="panel-jp">ステータス</span>
       </div>
-      <p class="panel-sub">写作产出记录 / 个人博客数字面板</p>
+      <p class="panel-sub">写作足迹与日常记录 / Jason 的个人面板</p>
 
       <div class="sub-card">
         <div class="sub-card-head">
           <div class="sub-card-title">Status</div>
-          <div class="sub-card-desc">累计创作统计 · 修改 data.js 即可实时更新</div>
+          <div class="sub-card-desc">点滴存档 · 把生活与脑洞都收进记录点</div>
         </div>
         <div class="kpi-label">累计字数 WORDS</div>
         <div class="kpi-big">${(totalWords / 1000).toFixed(1)}K</div>
-        <div class="kpi-meta">${totalWords.toLocaleString()} 字 · 2026-01-01 → 2026-12-23 · 12 个活跃月份</div>
+        <div class="kpi-meta">${totalWords.toLocaleString()} 字 · ${rangeStart} → ${rangeEnd} · ${activeMonths} 个活跃月份</div>
         <div class="kpi-row">
           <div class="kpi-item">
             <div class="kpi-item-head"><span class="diamond"></span>条目</div>
@@ -141,7 +304,7 @@
           </div>
           <div class="kpi-item">
             <div class="kpi-item-head"><span class="diamond"></span>连续更新</div>
-            <div class="kpi-item-val">12 <small>/ 12 个月</small></div>
+            <div class="kpi-item-val">${currentStreak} <small>/ ${longestStreak} 个月</small></div>
             <div class="kpi-item-sub">当前 / 最长</div>
           </div>
           <div class="kpi-item">
@@ -155,82 +318,267 @@
       <div class="sub-card">
         <div class="sub-card-head">
           <div class="sub-card-title">Publish Calendar</div>
-          <div class="sub-card-desc">每一天写了多少字（悬停查看详情）</div>
+          <div class="sub-card-desc">每一天留下的文字脚印（悬停查看详情）</div>
         </div>
         <div class="heatmap-year-row">
           <span class="heatmap-year">2026</span>
           <span class="heatmap-summary">${entries.length} 个活跃日 · ${(totalWords / 1000).toFixed(1)}K 字</span>
         </div>
-        <div class="heatmap-grid">${cells.join("")}</div>
+        <div class="heatmap-grid">${cellsHtml}</div>
       </div>
 
       <div class="sub-card">
         <div class="sub-card-head">
           <div class="sub-card-title">Publish Pulse</div>
-          <div class="sub-card-desc">月度写作输出节奏</div>
+          <div class="sub-card-desc">月度更新节奏与灵感波动</div>
         </div>
         <div class="pulse-chart">${pulseBars}</div>
       </div>
     `;
   }
 
+  function setReadingFocus(isReading) {
+    htmlEl.setAttribute("data-reading", isReading ? "true" : "false");
+    if (isReading) {
+      if (!isReadingMode) {
+        savedHomeFovOffset = cam.targetFovOffset;
+      }
+      isReadingMode = true;
+      // 阅读模式自动将 FOV 缩放到 170%（220 / 400 = +55%）并对准中央阅读页
+      cam.targetFovOffset = 280;
+      cam.targetFocusZ = 0;
+      cam.targetX = 0;
+      cam.targetY = 0;
+      updateFovUI();
+    } else if (isReadingMode) {
+      isReadingMode = false;
+      cam.targetFovOffset = savedHomeFovOffset;
+      cam.targetFocusZ = 0;
+      updateFovUI();
+    }
+  }
+
+  function renderArticleBlocks(content) {
+    tocHeadings = [];
+    return content
+      .map((item) => {
+        if (item && typeof item === "object" && item.type === "image") {
+          const src = escapeHtml(item.src || "");
+          const cap = escapeHtml(item.caption || item.alt || "");
+          return `
+            <figure class="article-figure">
+              <img class="article-img" src="${src}" alt="${cap}" loading="lazy" data-lightbox-src="${src}" data-lightbox-cap="${cap}" />
+              ${cap ? `<figcaption class="article-figcaption">${cap}</figcaption>` : ""}
+            </figure>`;
+        }
+        const text = String(item || "");
+        const mdImg = text.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+        if (mdImg) {
+          const cap = escapeHtml(mdImg[1].trim());
+          const src = escapeHtml(mdImg[2].trim());
+          return `
+            <figure class="article-figure">
+              <img class="article-img" src="${src}" alt="${cap}" loading="lazy" data-lightbox-src="${src}" data-lightbox-cap="${cap}" />
+              ${cap ? `<figcaption class="article-figcaption">${cap}</figcaption>` : ""}
+            </figure>`;
+        }
+        if (text.startsWith("### ")) {
+          const id = `sec-${tocHeadings.length}`;
+          const title = text.slice(4).trim();
+          tocHeadings.push({ id, title, level: 3 });
+          return `<h3 id="${id}">${escapeHtml(title)}</h3>`;
+        }
+        if (text.startsWith("## ")) {
+          const id = `sec-${tocHeadings.length}`;
+          const title = text.slice(3).trim();
+          tocHeadings.push({ id, title, level: 2 });
+          return `<h2 id="${id}">${escapeHtml(title)}</h2>`;
+        }
+        if (text.startsWith("> ")) {
+          return `<blockquote class="article-quote">${escapeHtml(text.slice(2).trim())}</blockquote>`;
+        }
+        return `<p>${escapeHtml(text)}</p>`;
+      })
+      .join("");
+  }
+
+  function renderReadingToc(post) {
+    const tocListEl = document.getElementById("toc-list");
+    const tocFooterEl = document.getElementById("toc-footer");
+    if (!tocListEl || !tocFooterEl) return;
+
+    if (tocHeadings.length) {
+      tocListEl.innerHTML = tocHeadings
+        .map(
+          (h, idx) => `
+          <button type="button" class="toc-link ${h.level === 3 ? "toc-sub" : ""} ${idx === 0 ? "active" : ""}" data-target-id="${h.id}">
+            ${escapeHtml(h.title)}
+          </button>`
+        )
+        .join("");
+    } else {
+      tocListEl.innerHTML = `<p class="toc-empty">本文无二级章节，直接畅读即可～</p>`;
+    }
+
+    tocListEl.querySelectorAll("[data-target-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = document.getElementById(btn.dataset.targetId);
+        if (!target) return;
+        const top = target.offsetTop - 18;
+        mainScrollEl.scrollTo({ top, behavior: "smooth" });
+        tocListEl.querySelectorAll(".toc-link").forEach((el) => el.classList.toggle("active", el === btn));
+      });
+    });
+
+    const posts = cfg.posts || [];
+    const curIdx = posts.findIndex((p) => p.id === post.id);
+    const prevPost = curIdx > 0 ? posts[curIdx - 1] : null;
+    const nextPost = curIdx >= 0 && curIdx < posts.length - 1 ? posts[curIdx + 1] : null;
+
+    tocFooterEl.innerHTML = `
+      <div class="toc-nav-row">
+        <button type="button" class="toc-switch-btn" id="toc-prev-btn" ${prevPost ? "" : "disabled"} title="${prevPost ? escapeHtml(prevPost.title) : "已是最新一篇"}">← 上一篇</button>
+        <button type="button" class="toc-switch-btn" id="toc-next-btn" ${nextPost ? "" : "disabled"} title="${nextPost ? escapeHtml(nextPost.title) : "已是最后一篇"}">下一篇 →</button>
+      </div>
+      <button type="button" class="toc-list-back-btn" id="toc-list-back-btn">返回文章列表</button>
+    `;
+
+    const prevBtn = document.getElementById("toc-prev-btn");
+    const nextBtn = document.getElementById("toc-next-btn");
+    const backListBtn = document.getElementById("toc-list-back-btn");
+
+    if (prevBtn && prevPost) {
+      prevBtn.addEventListener("click", () => openPost(prevPost.id));
+    }
+    if (nextBtn && nextPost) {
+      nextBtn.addEventListener("click", () => openPost(nextPost.id));
+    }
+    if (backListBtn) {
+      backListBtn.addEventListener("click", () => {
+        activePostId = null;
+        setReadingFocus(false);
+        renderPostsTab();
+      });
+    }
+  }
+
+  function openPost(postId) {
+    activeTab = "posts";
+    activePostId = postId;
+    document.querySelectorAll(".circle-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tab === "posts");
+    });
+    renderPostsTab();
+    mainScrollEl.scrollTop = 0;
+  }
+
   function renderPostsTab() {
     if (activePostId) {
       const post = cfg.posts.find((p) => p.id === activePostId);
       if (post) {
+        setReadingFocus(true);
+        const bodyHtml = renderArticleBlocks(post.content || []);
         mainScrollEl.innerHTML = `
           <button type="button" class="article-back" id="article-back-btn">← 返回文章列表</button>
           <div class="sub-card">
             <div class="post-meta">
-              <span class="post-cat">${post.category}</span>
-              <span>${post.date}</span>
+              <span class="post-cat">${escapeHtml(post.category)}</span>
+              <span>${escapeHtml(post.date)}</span>
               <span>约 ${post.words} 字 · ${post.readMinutes} 分钟阅读</span>
             </div>
-            <h1 style="font-size:22px;margin:8px 0 16px;line-height:1.35;">${post.title}</h1>
+            <h1 style="font-size:22px;margin:8px 0 16px;line-height:1.35;">${escapeHtml(post.title)}</h1>
             <div class="article-body">
-              ${post.content
-                .map((p) => (p.startsWith("## ") ? `<h2>${p.slice(3)}</h2>` : `<p>${p}</p>`))
-                .join("")}
+              ${bodyHtml}
             </div>
+            <div class="article-actions">
+              <button type="button" class="like-btn" id="post-like-btn" data-post-id="${post.id}">
+                <svg class="like-heart" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 21s-6.7-4.35-9.33-8.15C.6 9.85 2.02 5.5 5.9 4.5c2.12-.55 4.35.3 6.1 2.15 1.75-1.85 3.98-2.7 6.1-2.15 3.88 1 5.3 5.35 3.23 8.35C18.7 16.65 12 21 12 21Z"></path>
+                </svg>
+                <span class="like-text" id="post-like-text">赞一下</span>
+                <span class="like-count" id="post-like-count">--</span>
+              </button>
+              <span class="article-actions-tip">喜欢这篇的话，顺手点个赞或留条评论吧～</span>
+            </div>
+          </div>
+
+          <div class="sub-card comments-card">
+            <div class="sub-card-head">
+              <div class="sub-card-title">Comments · 评论区</div>
+              <div class="sub-card-desc" id="comments-desc">欢迎留下你的想法</div>
+            </div>
+            <div id="comments-mount"></div>
           </div>
         `;
         document.getElementById("article-back-btn").addEventListener("click", () => {
           activePostId = null;
+          setReadingFocus(false);
           renderPostsTab();
         });
+        renderReadingToc(post);
+        bindArticleImageLightbox();
+        initPostLike(post.id);
+        initPostComments(post);
         return;
       }
     }
+
+    setReadingFocus(false);
+    const categories = cfg.postCategories || ["全部", "生活随笔", "技术思考"];
+    const filteredPosts =
+      activeCategory === "全部"
+        ? cfg.posts
+        : cfg.posts.filter((p) => p.category === activeCategory);
 
     mainScrollEl.innerHTML = `
       <div class="panel-heading">
         <h1 class="panel-title">Quest Log</h1>
         <span class="panel-jp">ブログ記事</span>
       </div>
-      <p class="panel-sub">最新文章列表 · 点击任意卡片即可阅读</p>
+      <p class="panel-sub">长文存档点 · 点击任意卡片展开阅读</p>
+      <div class="cat-filter-bar" role="tablist" aria-label="文章分类筛选">
+        ${categories
+          .map((cat) => {
+            const count =
+              cat === "全部"
+                ? cfg.posts.length
+                : cfg.posts.filter((p) => p.category === cat).length;
+            return `<button type="button" class="cat-pill ${activeCategory === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">${escapeHtml(cat)} <small>${count}</small></button>`;
+          })
+          .join("")}
+      </div>
       <div class="post-list">
-        ${cfg.posts
-          .map(
-            (post) => `
+        ${
+          filteredPosts.length
+            ? filteredPosts
+                .map(
+                  (post) => `
           <article class="post-card" data-post-id="${post.id}">
             <div class="post-meta">
-              <span class="post-cat">${post.category}</span>
-              <span>${post.date}</span>
+              <span class="post-cat">${escapeHtml(post.category)}</span>
+              <span>${escapeHtml(post.date)}</span>
               <span>${post.words} 字</span>
             </div>
-            <h2 class="post-title">${post.title}</h2>
-            <p class="post-summary">${post.summary}</p>
+            <h2 class="post-title">${escapeHtml(post.title)}</h2>
+            <p class="post-summary">${escapeHtml(post.summary)}</p>
           </article>`
-          )
-          .join("")}
+                )
+                .join("")
+            : `<p class="comment-empty">该分类下还没有文章，敬请期待～</p>`
+        }
       </div>
     `;
 
+    mainScrollEl.querySelectorAll("[data-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeCategory = btn.dataset.cat;
+        renderPostsTab();
+      });
+    });
+
     mainScrollEl.querySelectorAll("[data-post-id]").forEach((card) => {
       card.addEventListener("click", () => {
-        activePostId = card.dataset.postId;
-        renderPostsTab();
-        mainScrollEl.scrollTop = 0;
+        openPost(card.dataset.postId);
       });
     });
   }
@@ -241,7 +589,7 @@
         <h1 class="panel-title">Messages</h1>
         <span class="panel-jp">つぶやき</span>
       </div>
-      <p class="panel-sub">碎片想法与日常记录</p>
+      <p class="panel-sub">深夜碎碎念与日常切片</p>
       ${cfg.memos
         .map(
           (m) => `
@@ -281,11 +629,10 @@
       </div>
       <div class="sub-card">
         <div class="sub-card-head">
-          <div class="sub-card-title">如何免费发布上线？</div>
+          <div class="sub-card-title">关于本站 · About This Blog</div>
         </div>
         <p style="font-size:13.5px;line-height:1.8;color:#475569;">
-          这个博客是纯静态网页，无需后端服务器。你可以将本文件夹直接上传到
-          <strong>GitHub Pages</strong>、<strong>Cloudflare Pages</strong> 或 <strong>Vercel</strong>，几分钟即可拥有全球可访问的免费个人网站。
+          这是 Jason 的个人博客，采用 3D HUD 环幕与 2D 阅读双模式，用来记录大学日常、看番打游戏的随想和写下的长文。按住背景可以自由拖拽旋转视角，点击右上角可随时切回简洁的 2D 阅读模式。
         </p>
       </div>
     `;
@@ -294,14 +641,47 @@
   function switchTab(tab) {
     activeTab = tab;
     activePostId = null;
+    setReadingFocus(false);
     document.querySelectorAll(".circle-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === tab);
+    });
+    document.querySelectorAll("[data-toc-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tocTab === tab);
     });
     if (tab === "status") renderStatusTab();
     else if (tab === "posts") renderPostsTab();
     else if (tab === "memos") renderMemosTab();
     else if (tab === "about") renderAboutTab();
     mainScrollEl.scrollTop = 0;
+  }
+
+  function bindArticleImageLightbox() {
+    const lightbox = document.getElementById("img-lightbox");
+    const lbImg = document.getElementById("lightbox-img");
+    const lbCap = document.getElementById("lightbox-caption");
+    if (!lightbox || !lbImg) return;
+
+    mainScrollEl.querySelectorAll("[data-lightbox-src]").forEach((img) => {
+      img.addEventListener("click", () => {
+        lbImg.src = img.dataset.lightboxSrc;
+        lbImg.alt = img.dataset.lightboxCap || "";
+        if (lbCap) {
+          lbCap.textContent = img.dataset.lightboxCap || "";
+          lbCap.hidden = !img.dataset.lightboxCap;
+        }
+        lightbox.hidden = false;
+      });
+    });
+  }
+
+  function updateFovUI() {
+    const slider = document.getElementById("fov-slider");
+    const valEl = document.getElementById("fov-val");
+    if (slider) slider.value = String(cam.targetFovOffset);
+    if (valEl) {
+      const pct = Math.round(100 + (cam.targetFovOffset / 400) * 100);
+      valEl.textContent = `${pct}%`;
+    }
   }
 
   // ==================== 3. 3D 视角拖拽 & 2D/3D 切换 ====================
@@ -323,6 +703,77 @@
   function bindEvents() {
     document.querySelectorAll(".circle-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll("[data-toc-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tocTab));
+    });
+
+    // 底部一键回到主页按钮
+    const homeBtn = document.getElementById("home-btn");
+    if (homeBtn) {
+      homeBtn.addEventListener("click", () => {
+        switchTab("status");
+        recenterCamera();
+      });
+    }
+
+    // FOV 手动调整控件
+    const fovSlider = document.getElementById("fov-slider");
+    const fovDec = document.getElementById("fov-dec-btn");
+    const fovInc = document.getElementById("fov-inc-btn");
+    const fovReset = document.getElementById("fov-reset-btn");
+
+    const setFovOffset = (val) => {
+      cam.targetFovOffset = Math.max(-180, Math.min(280, val));
+      updateFovUI();
+    };
+
+    if (fovSlider) {
+      fovSlider.addEventListener("input", (e) => {
+        setFovOffset(parseInt(e.target.value, 10) || 0);
+      });
+    }
+    if (fovDec) fovDec.addEventListener("click", () => setFovOffset(cam.targetFovOffset - 30));
+    if (fovInc) fovInc.addEventListener("click", () => setFovOffset(cam.targetFovOffset + 30));
+    if (fovReset) {
+      fovReset.addEventListener("click", () => {
+        setFovOffset(0);
+        showToast("FOV 已重置");
+      });
+    }
+    updateFovUI();
+
+    // 文章阅读滚动时自动高亮当前目录项
+    mainScrollEl.addEventListener("scroll", () => {
+      if (!activePostId || !tocHeadings.length) return;
+      const scrollTop = mainScrollEl.scrollTop + 48;
+      let currentId = tocHeadings[0].id;
+      for (const h of tocHeadings) {
+        const el = document.getElementById(h.id);
+        if (el && el.offsetTop <= scrollTop) {
+          currentId = h.id;
+        }
+      }
+      document.querySelectorAll("#toc-list .toc-link").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.targetId === currentId);
+      });
+    });
+
+    // 图片灯箱关闭逻辑
+    const lightbox = document.getElementById("img-lightbox");
+    const lbClose = document.getElementById("lightbox-close");
+    if (lightbox) {
+      lightbox.addEventListener("click", (e) => {
+        if (e.target === lightbox || e.target === lbClose) {
+          lightbox.hidden = true;
+        }
+      });
+    }
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && lightbox && !lightbox.hidden) {
+        lightbox.hidden = true;
+      }
     });
 
     document.querySelectorAll("[data-mode-btn]").forEach((btn) => {
@@ -364,7 +815,7 @@
     stageEl.addEventListener("pointerdown", (e) => {
       if (htmlEl.getAttribute("data-mode") !== "3d") return;
       // 点击交互控件或主内容滚动区时不触发拖拽
-      if (e.target.closest("button, a, .main-scroll, .quick-cell")) return;
+      if (e.target.closest("button, a, input, .main-scroll, .quick-cell, .side-heatmap-wrap, .toc-card")) return;
       cam.dragging = true;
       cam.lastX = e.clientX;
       cam.lastY = e.clientY;
@@ -501,56 +952,65 @@
     function animate(now) {
       const t = now * 0.001;
 
-      // 平滑相机插值
-      const floatX = cam.floatEnabled ? Math.sin(t * 0.55) * 0.7 : 0;
-      const floatY = cam.floatEnabled ? Math.cos(t * 0.42) * 1.1 : 0;
+      // 平滑相机插值（文章阅读聚焦模式下大幅降低漂浮晃动幅度）
+      const isReading = htmlEl.getAttribute("data-reading") === "true";
+      const floatAmp = isReading ? 0.14 : 1;
+      const floatX = cam.floatEnabled ? Math.sin(t * 0.55) * 0.7 * floatAmp : 0;
+      const floatY = cam.floatEnabled ? Math.cos(t * 0.42) * 1.1 * floatAmp : 0;
       cam.rotX += (cam.targetX + floatX - cam.rotX) * 0.08;
       cam.rotY += (cam.targetY + floatY - cam.rotY) * 0.08;
+      cam.fovOffset += (cam.targetFovOffset - cam.fovOffset) * 0.12;
+      cam.focusZ += (cam.targetFocusZ - cam.focusZ) * 0.1;
 
-      if (htmlEl.getAttribute("data-mode") === "3d") {
-        // 根据视口尺寸微调 3D 视距，避免窄屏左右裁切
-        const responsiveZ = Math.min(640, Math.max(430, Math.min(w * 0.54, h * 0.78)));
-        ringEl.style.transform = `translateZ(${responsiveZ.toFixed(0)}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg)`;
+      const is3D = htmlEl.getAttribute("data-mode") === "3d";
 
-        // 天空渐变
-        const sky = ctx.createLinearGradient(0, 0, 0, h);
-        sky.addColorStop(0, "#101b2e");
-        sky.addColorStop(0.52, "#243752");
-        sky.addColorStop(0.82, "#465c72");
-        sky.addColorStop(1, "#2f3d47");
-        ctx.fillStyle = sky;
-        ctx.fillRect(0, 0, w, h);
+      if (is3D) {
+        // 根据视口尺寸 + FOV 偏移平滑计算 3D 视距
+        const baseZ = Math.min(540, Math.max(300, Math.min(w * 0.38, h * 0.72)));
+        const finalZ = Math.min(860, Math.max(180, baseZ + cam.fovOffset + cam.focusZ));
+        ringEl.style.transform = `translateZ(${finalZ.toFixed(1)}px) rotateX(${cam.rotX.toFixed(2)}deg) rotateY(${cam.rotY.toFixed(2)}deg)`;
+      }
 
-        // 视差偏移
-        const px = -cam.rotY * 4.2;
-        const py = cam.rotX * 3.5;
+      // 天空渐变（3D 动态视差，2D 作为静态高清浮空城背景图）
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, "#101b2e");
+      sky.addColorStop(0.52, "#243752");
+      sky.addColorStop(0.82, "#465c72");
+      sky.addColorStop(1, "#2f3d47");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
 
-        // 星空
-        stars.forEach((s) => {
-          const alpha = s.a * (0.65 + 0.35 * Math.sin(t * 1.5 + s.twinkle));
-          ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc((s.x * w + px * 0.35 + w) % w, s.y * h + py * 0.35, s.r, 0, Math.PI * 2);
-          ctx.fill();
-        });
+      // 2D 模式下关闭视差偏移，呈现稳定的 2D 星空浮空城背景
+      const px = is3D ? -cam.rotY * 4.2 : 0;
+      const py = is3D ? cam.rotX * 3.5 : 0;
 
-        // 浮空城剪影
-        const scale = Math.min(w, h) / 760;
-        drawCitadel(w * 0.49 + px, h * 0.52 + py, Math.max(0.75, scale));
+      // 星空
+      stars.forEach((s) => {
+        const alpha = is3D ? s.a * (0.65 + 0.35 * Math.sin(t * 1.5 + s.twinkle)) : s.a * 0.85;
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc((s.x * w + px * 0.35 + w) % w, s.y * h + py * 0.35, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
 
-        // 漂浮微光粒子
-        motes.forEach((m) => {
+      // 浮空城剪影
+      const scale = Math.min(w, h) / 760;
+      drawCitadel(w * 0.49 + px, h * 0.52 + py, Math.max(0.75, scale));
+
+      // 漂浮微光粒子
+      motes.forEach((m) => {
+        if (is3D) {
           m.y += m.vy;
           m.x += m.vx;
           if (m.y < -0.05) m.y = 1.05;
           if (m.x < -0.05) m.x = 1.05;
           if (m.x > 1.05) m.x = -0.05;
-          ctx.fillStyle = `rgba(255, 248, 232, ${m.a})`;
-          ctx.beginPath();
-          ctx.arc(m.x * w + px * 0.6, m.y * h + py * 0.6, m.r, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      }
+        }
+        ctx.fillStyle = `rgba(255, 248, 232, ${m.a})`;
+        ctx.beginPath();
+        ctx.arc(m.x * w + px * 0.6, m.y * h + py * 0.6, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
 
       requestAnimationFrame(animate);
     }
@@ -558,7 +1018,200 @@
     requestAnimationFrame(animate);
   }
 
-  // ==================== 5. 会话计时器 ====================
+  // ==================== 5. 访客互动：浏览量 / 点赞 / 评论 ====================
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function initViewsCounter() {
+    const pvEl = document.getElementById("busuanzi_value_site_pv");
+    if (!pvEl) return;
+
+    const storageKey = "blog_local_site_pv";
+    const localCount = (parseInt(localStorage.getItem(storageKey) || "0", 10) || 0) + 1;
+    localStorage.setItem(storageKey, String(localCount));
+
+    // 若不蒜子在本地离线或预览环境下未能返回数值，3.5 秒后优雅降级显示本地访问次数
+    setTimeout(() => {
+      const text = (pvEl.textContent || "").trim();
+      if (!text || text === "--" || text === "NaN") {
+        pvEl.textContent = localCount.toLocaleString();
+      }
+    }, 3500);
+  }
+
+  async function initPostLike(postId) {
+    const btn = document.getElementById("post-like-btn");
+    const countEl = document.getElementById("post-like-count");
+    const textEl = document.getElementById("post-like-text");
+    if (!btn || !countEl || !textEl) return;
+
+    const likedKey = `blog_liked_${postId}`;
+    const localCountKey = `blog_like_count_${postId}`;
+    const namespace = (cfg.interactions && cfg.interactions.likeNamespace) || "my-3d-hud-blog";
+    const safeKey = `post-${postId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+    const apiBase = `https://api.counterapi.dev/v1/${encodeURIComponent(namespace)}/${encodeURIComponent(safeKey)}`;
+
+    let isLiked = localStorage.getItem(likedKey) === "1";
+    let currentCount = parseInt(localStorage.getItem(localCountKey) || "0", 10) || 0;
+
+    function syncUI() {
+      btn.classList.toggle("liked", isLiked);
+      textEl.textContent = isLiked ? "已点赞" : "赞一下";
+      countEl.textContent = String(currentCount);
+    }
+
+    syncUI();
+
+    // 尝试拉取云端真实点赞数
+    try {
+      const res = await fetch(apiBase);
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.count === "number") {
+          currentCount = Math.max(data.count, isLiked ? 1 : 0);
+          localStorage.setItem(localCountKey, String(currentCount));
+          syncUI();
+        }
+      }
+    } catch {
+      // 离线或接口不可用时保留本地数值
+    }
+
+    btn.addEventListener("click", async () => {
+      if (isLiked) {
+        showToast("你已经为这篇文章点过赞啦");
+        return;
+      }
+
+      isLiked = true;
+      currentCount += 1;
+      localStorage.setItem(likedKey, "1");
+      localStorage.setItem(localCountKey, String(currentCount));
+      btn.classList.add("pop");
+      setTimeout(() => btn.classList.remove("pop"), 420);
+      syncUI();
+      showToast("感谢点赞！");
+
+      try {
+        const res = await fetch(`${apiBase}/up`);
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data.count === "number") {
+            currentCount = data.count;
+            localStorage.setItem(localCountKey, String(currentCount));
+            syncUI();
+          }
+        }
+      } catch {
+        // 离线时已更新本地状态
+      }
+    });
+  }
+
+  function initPostComments(post) {
+    const mountEl = document.getElementById("comments-mount");
+    const descEl = document.getElementById("comments-desc");
+    if (!mountEl) return;
+
+    const giscusCfg = cfg.interactions && cfg.interactions.giscus;
+    const isGiscusReady = Boolean(giscusCfg && giscusCfg.repo && giscusCfg.repoId && giscusCfg.categoryId);
+
+    if (isGiscusReady) {
+      if (descEl) descEl.textContent = "由 GitHub Discussions 驱动 · 使用 GitHub 账号即可发表评论";
+      mountEl.innerHTML = "";
+      const script = document.createElement("script");
+      script.src = "https://giscus.app/client.js";
+      script.async = true;
+      script.crossOrigin = "anonymous";
+      script.setAttribute("data-repo", giscusCfg.repo);
+      script.setAttribute("data-repo-id", giscusCfg.repoId);
+      script.setAttribute("data-category", giscusCfg.category || "Announcements");
+      script.setAttribute("data-category-id", giscusCfg.categoryId);
+      script.setAttribute("data-mapping", "specific");
+      script.setAttribute("data-term", post.id);
+      script.setAttribute("data-strict", "0");
+      script.setAttribute("data-reactions-enabled", "1");
+      script.setAttribute("data-emit-metadata", "0");
+      script.setAttribute("data-input-position", "top");
+      script.setAttribute("data-theme", giscusCfg.theme || "light");
+      script.setAttribute("data-lang", giscusCfg.lang || "zh-CN");
+      mountEl.appendChild(script);
+      return;
+    }
+
+    // 未配置 Giscus 时提供本地留言预览模式 + 清晰的配置指引
+    if (descEl) descEl.textContent = "本地预览模式 · 填入 data.js 中的 Giscus 参数即可启用 GitHub 全网评论";
+    const storageKey = `blog_local_comments_${post.id}`;
+
+    function loadComments() {
+      try {
+        return JSON.parse(localStorage.getItem(storageKey) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function renderLocalComments() {
+      const list = loadComments();
+      mountEl.innerHTML = `
+        <div class="giscus-hint">
+          部署到 GitHub.io 后，前往 <a href="https://giscus.app/zh-CN" target="_blank" rel="noopener noreferrer">giscus.app</a> 开启仓库 Discussions 并将参数填入 <code>data.js</code> 的 <code>interactions.giscus</code>，即可让所有访客跨设备评论。当前可先在本地试写留言：
+        </div>
+        <form class="local-comment-form" id="local-comment-form">
+          <input type="text" id="comment-author" class="comment-input" placeholder="你的昵称（选填，默认 访客）" maxlength="24" />
+          <textarea id="comment-body" class="comment-textarea" rows="3" placeholder="写下你的想法..." required maxlength="500"></textarea>
+          <div class="comment-form-foot">
+            <span class="comment-count-label">共 ${list.length} 条留言</span>
+            <button type="submit" class="comment-submit-btn">发送留言</button>
+          </div>
+        </form>
+        <div class="comment-list">
+          ${
+            list.length
+              ? list
+                  .map(
+                    (c) => `
+              <div class="comment-item">
+                <div class="comment-meta">
+                  <span class="comment-author">${escapeHtml(c.author)}</span>
+                  <span class="comment-time">${escapeHtml(c.time)}</span>
+                </div>
+                <p class="comment-text">${escapeHtml(c.text)}</p>
+              </div>`
+                  )
+                  .join("")
+              : `<p class="comment-empty">还没有留言，来做第一个发言的人吧。</p>`
+          }
+        </div>
+      `;
+
+      const form = document.getElementById("local-comment-form");
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const authorInput = document.getElementById("comment-author");
+        const bodyInput = document.getElementById("comment-body");
+        const text = bodyInput.value.trim();
+        if (!text) return;
+        const author = authorInput.value.trim() || "访客";
+        const now = new Date();
+        const timeStr = `${formatLocalISO(now)} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        const updated = [{ author, text, time: timeStr }, ...loadComments()];
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+        showToast("留言已发表（本地预览）");
+        renderLocalComments();
+      });
+    }
+
+    renderLocalComments();
+  }
+
+  // ==================== 6. 会话计时器 ====================
   function initSessionTimer() {
     const start = Date.now();
     const el = document.getElementById("session-time");
@@ -572,6 +1225,7 @@
   }
 
   initHUD();
+  initViewsCounter();
   bindEvents();
   switchTab("status");
   initCanvas();

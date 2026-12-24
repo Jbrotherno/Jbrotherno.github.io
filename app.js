@@ -947,10 +947,9 @@
   function setTheme(theme, silent = false) {
     const next = theme === "dark" ? "dark" : "light";
     htmlEl.setAttribute("data-theme", next);
-    localStorage.setItem("blog_theme", next);
     const btn = document.getElementById("theme-toggle-btn");
     if (btn) {
-      btn.title = next === "dark" ? "切换浅色模式" : "切换深色模式";
+      btn.title = next === "dark" ? "切换浅色模式（默认同步系统）" : "切换深色模式（默认同步系统）";
       btn.setAttribute("aria-pressed", next === "dark" ? "true" : "false");
     }
     syncGiscusTheme();
@@ -960,12 +959,23 @@
   }
 
   function initTheme() {
-    const saved = localStorage.getItem("blog_theme");
-    if (saved === "dark" || saved === "light") {
-      setTheme(saved, true);
-    } else {
-      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      setTheme(prefersDark ? "dark" : "light", true);
+    // 清除旧版本缓存，始终优先同步系统深浅色设置
+    localStorage.removeItem("blog_theme");
+    const themeMedia = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+    if (!themeMedia) {
+      setTheme("light", true);
+      return;
+    }
+
+    setTheme(themeMedia.matches ? "dark" : "light", true);
+
+    const onSystemThemeChange = (e) => {
+      setTheme(e.matches ? "dark" : "light", true);
+    };
+    if (typeof themeMedia.addEventListener === "function") {
+      themeMedia.addEventListener("change", onSystemThemeChange);
+    } else if (typeof themeMedia.addListener === "function") {
+      themeMedia.addListener(onSystemThemeChange);
     }
   }
 

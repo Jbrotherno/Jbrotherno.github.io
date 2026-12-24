@@ -1300,21 +1300,36 @@
       .replace(/'/g, "&#39;");
   }
 
-  function initViewsCounter() {
-    const pvEl = document.getElementById("busuanzi_value_site_pv");
+  async function initViewsCounter() {
+    const pvEl = document.getElementById("site-views-count");
     if (!pvEl) return;
 
     const storageKey = "blog_local_site_pv";
-    const localCount = (parseInt(localStorage.getItem(storageKey) || "0", 10) || 0) + 1;
-    localStorage.setItem(storageKey, String(localCount));
+    const namespace = (cfg.interactions && cfg.interactions.likeNamespace) || "jbrotherno-blog";
+    const hitUrl = `https://abacus.jasoncameron.dev/hit/${encodeURIComponent(namespace)}/site-views`;
 
-    // 若不蒜子在本地离线或预览环境下未能返回数值，3.5 秒后优雅降级显示本地访问次数
-    setTimeout(() => {
-      const text = (pvEl.textContent || "").trim();
-      if (!text || text === "--" || text === "NaN") {
-        pvEl.textContent = localCount.toLocaleString();
+    const cached = parseInt(localStorage.getItem(storageKey) || "0", 10) || 0;
+    if (cached > 0) {
+      pvEl.textContent = cached.toLocaleString();
+    }
+
+    try {
+      const res = await fetch(hitUrl, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.value === "number") {
+          pvEl.textContent = data.value.toLocaleString();
+          localStorage.setItem(storageKey, String(data.value));
+          return;
+        }
       }
-    }, 3500);
+    } catch {
+      // 离线或接口受限时回退本地计数
+    }
+
+    const fallback = cached + 1;
+    localStorage.setItem(storageKey, String(fallback));
+    pvEl.textContent = fallback.toLocaleString();
   }
 
   async function initPostLike(postId) {

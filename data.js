@@ -37,9 +37,7 @@ window.BLOG_CONFIG = {
   },
   // 访客互动配置（适配 GitHub Pages 静态部署）
   interactions: {
-    // 右上角全站浏览量：上线到 *.github.io 后由不蒜子（Busuanzi）自动统计全网访问量
-    enableBusuanzi: true,
-    // 文章点赞云端命名空间
+    // 云端计数命名空间（用于全站浏览量与文章点赞跨访客同步，由 Abacus API 提供）
     likeNamespace: "jbrotherno-blog",
     // 文章评论区（Giscus，基于 GitHub Discussions）
     giscus: {

@@ -4,7 +4,7 @@ window.BLOG_CONFIG = {
     name: "Jason",
     handle: "SHU · CS",
     subtitle: "Jason的个人博客 · 日常与随想",
-    tagline: "大二在读，记录生活日常、ACG 爱好与随手写下的想法。",
+    tagline: "大二在读，记录生活日常与随手写下的想法。",
     level: 20,
     hpCurrent: 2026,
     hpMax: 2077,

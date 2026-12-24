@@ -417,6 +417,10 @@
     return top;
   }
 
+  function getPageScrollTop() {
+    return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+  }
+
   function updateTocActiveAndProgress() {
     if (!activePostId) return;
     const innerScroll = isInnerScrollMode();
@@ -428,8 +432,8 @@
       pct = Math.min(100, Math.max(0, Math.round((mainScrollEl.scrollTop / maxScroll) * 100)));
     } else {
       const docEl = document.documentElement;
-      const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
-      pct = Math.min(100, Math.max(0, Math.round((window.scrollY / maxScroll) * 100)));
+      const maxScroll = Math.max(1, Math.max(docEl.scrollHeight, document.body.scrollHeight) - window.innerHeight);
+      pct = Math.min(100, Math.max(0, Math.round((getPageScrollTop() / maxScroll) * 100)));
     }
     const pctEl = document.getElementById("toc-progress-pct");
     const fillEl = document.getElementById("toc-progress-fill");
@@ -497,7 +501,7 @@
           const top = Math.max(0, getOffsetTopWithin(target, mainScrollEl) - 18);
           mainScrollEl.scrollTo({ top, behavior: "smooth" });
         } else {
-          const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - 84);
+          const top = Math.max(0, getPageScrollTop() + target.getBoundingClientRect().top - 84);
           window.scrollTo({ top, behavior: "smooth" });
         }
       });

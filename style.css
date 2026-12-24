@@ -32,10 +32,21 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-html[data-mode="2d"],
-html[data-mode="2d"] body {
+html[data-mode="2d"] {
+  height: auto;
+  min-height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
+  width: 100%;
+  max-width: 100%;
+  background: #101b2e;
+  user-select: auto;
+}
+
+html[data-mode="2d"] body {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
   width: 100%;
   max-width: 100%;
   background: #101b2e;

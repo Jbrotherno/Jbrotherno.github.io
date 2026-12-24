@@ -478,6 +478,15 @@
     `;
   }
 
+  function getAutoReadingFovOffset() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    // Windows 16:9 宽屏（>=1680px）保持 280；MacBook 等较窄逻辑宽度（1280~1512px）自适应收敛，确保左侧目录栏完整不裁切
+    const byWidth = Math.round(((w - 1180) / 500) * 280);
+    const byHeight = Math.round(((h - 680) / 260) * 280);
+    return Math.max(40, Math.min(280, Math.min(byWidth, byHeight)));
+  }
+
   function setReadingFocus(isReading) {
     htmlEl.setAttribute("data-reading", isReading ? "true" : "false");
     if (isReading) {
@@ -485,8 +494,8 @@
         savedHomeFovOffset = cam.targetFovOffset;
       }
       isReadingMode = true;
-      // 阅读模式自动放大 FOV 并对准中央阅读页
-      cam.targetFovOffset = 280;
+      // 阅读模式按屏幕尺寸自适应放大 FOV 并对准中央阅读页（保证左侧目录栏完整可见）
+      cam.targetFovOffset = getAutoReadingFovOffset();
       cam.targetFocusZ = 0;
       cam.targetX = 0;
       cam.targetY = 0;
@@ -1306,11 +1315,12 @@
 
     const storageKey = "blog_local_site_pv";
     const namespace = (cfg.interactions && cfg.interactions.likeNamespace) || "jbrotherno-blog";
+    const baseOffset = (cfg.interactions && Number(cfg.interactions.viewsBaseOffset)) || 0;
     const hitUrl = `https://abacus.jasoncameron.dev/hit/${encodeURIComponent(namespace)}/site-views`;
 
     const cached = parseInt(localStorage.getItem(storageKey) || "0", 10) || 0;
     if (cached > 0) {
-      pvEl.textContent = cached.toLocaleString();
+      pvEl.textContent = Math.max(cached, baseOffset).toLocaleString();
     }
 
     try {
@@ -1318,8 +1328,9 @@
       if (res.ok) {
         const data = await res.json();
         if (typeof data.value === "number") {
-          pvEl.textContent = data.value.toLocaleString();
-          localStorage.setItem(storageKey, String(data.value));
+          const total = data.value + baseOffset;
+          pvEl.textContent = total.toLocaleString();
+          localStorage.setItem(storageKey, String(total));
           return;
         }
       }
@@ -1327,7 +1338,7 @@
       // 离线或接口受限时回退本地计数
     }
 
-    const fallback = cached + 1;
+    const fallback = Math.max(cached, baseOffset) + 1;
     localStorage.setItem(storageKey, String(fallback));
     pvEl.textContent = fallback.toLocaleString();
   }

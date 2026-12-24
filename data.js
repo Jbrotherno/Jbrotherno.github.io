@@ -39,6 +39,8 @@ window.BLOG_CONFIG = {
   interactions: {
     // 云端计数命名空间（用于全站浏览量与文章点赞跨访客同步，由 Abacus API 提供）
     likeNamespace: "jbrotherno-blog",
+    // 历史浏览量基数（叠加在云端计数之上）
+    viewsBaseOffset: 80,
     // 文章评论区（Giscus，基于 GitHub Discussions）
     giscus: {
       repo: "jbrotherno/jbrotherno.github.io",

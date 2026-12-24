@@ -1321,9 +1321,12 @@
 
     const likedKey = `blog_liked_${postId}`;
     const localCountKey = `blog_like_count_${postId}`;
-    const namespace = (cfg.interactions && cfg.interactions.likeNamespace) || "my-3d-hud-blog";
+    const namespace = (cfg.interactions && cfg.interactions.likeNamespace) || "jbrotherno-blog";
     const safeKey = `post-${postId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-    const apiBase = `https://api.counterapi.dev/v1/${encodeURIComponent(namespace)}/${encodeURIComponent(safeKey)}`;
+    const encodedNs = encodeURIComponent(namespace);
+    const encodedKey = encodeURIComponent(safeKey);
+    const getUrl = `https://abacus.jasoncameron.dev/get/${encodedNs}/${encodedKey}`;
+    const hitUrl = `https://abacus.jasoncameron.dev/hit/${encodedNs}/${encodedKey}`;
 
     let isLiked = localStorage.getItem(likedKey) === "1";
     let currentCount = parseInt(localStorage.getItem(localCountKey) || "0", 10) || 0;
@@ -1336,19 +1339,23 @@
 
     syncUI();
 
-    // 尝试拉取云端真实点赞数
+    // 从 Abacus 云端拉取真实点赞数（支持 HTTPS + CORS，免认证）
     try {
-      const res = await fetch(apiBase);
+      const res = await fetch(getUrl, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
-        if (typeof data.count === "number") {
-          currentCount = Math.max(data.count, isLiked ? 1 : 0);
+        if (typeof data.value === "number") {
+          currentCount = data.value;
           localStorage.setItem(localCountKey, String(currentCount));
           syncUI();
         }
+      } else if (res.status === 404) {
+        currentCount = 0;
+        localStorage.setItem(localCountKey, "0");
+        syncUI();
       }
     } catch {
-      // 离线或接口不可用时保留本地数值
+      // 离线或接口受限时保留本地数值
     }
 
     btn.addEventListener("click", async () => {
@@ -1367,11 +1374,11 @@
       showToast("感谢点赞！");
 
       try {
-        const res = await fetch(`${apiBase}/up`);
+        const res = await fetch(hitUrl, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
-          if (typeof data.count === "number") {
-            currentCount = data.count;
+          if (typeof data.value === "number") {
+            currentCount = data.value;
             localStorage.setItem(localCountKey, String(currentCount));
             syncUI();
           }

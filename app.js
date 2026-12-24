@@ -1011,7 +1011,8 @@
         }
         e.preventDefault();
         const step = -Math.sign(e.deltaY) * 26;
-        cam.targetFovOffset = Math.max(-200, Math.min(320, cam.targetFovOffset + step));
+        // 仅限制缩小下限（50%），放大上限放宽至 500%（+1000）
+        cam.targetFovOffset = Math.max(-200, Math.min(1000, cam.targetFovOffset + step));
         showFovToast();
       },
       { passive: false }
@@ -1179,7 +1180,7 @@
       const maxPitchPx = Math.tan((11 * Math.PI) / 180) * perspective;
 
       // 随 FOV 轻微联动缩放，并保证四周余量足以覆盖完整转头视野（不露黑边、不撞边）
-      const fovScale = is3D ? Math.max(0.96, Math.min(1.32, 1.0 + (cam.fovOffset / 400) * 0.18)) : 1.0;
+      const fovScale = is3D ? Math.max(0.96, Math.min(1.85, 1.0 + (cam.fovOffset / 400) * 0.18)) : 1.0;
       const minScaleX = is3D ? (w + maxYawPx * 2 + 24) / iw : (w * 1.04) / iw;
       const minScaleY = is3D ? (h + maxPitchPx * 2 + 24) / usableH : (h * 1.04) / usableH;
       const coverScale = Math.max(minScaleX, minScaleY, Math.max(w / iw, h / usableH) * fovScale);
@@ -1225,7 +1226,18 @@
       const is3D = htmlEl.getAttribute("data-mode") === "3d";
       const perspective = 1150;
       const baseZ = Math.min(620, Math.max(360, Math.min(w * 0.44, h * 0.78)));
-      const finalZ = Math.min(910, Math.max(200, baseZ + cam.fovOffset + cam.focusZ));
+      const totalOffset = cam.fovOffset + cam.focusZ;
+      // 100%~180% 保持原线性推进手感；超过 180% 后采用平滑渐近曲线逼近面板前方安全距离，可放大至 500% 且绝不穿模
+      let finalZ;
+      if (totalOffset <= 320) {
+        finalZ = Math.max(200, baseZ + totalOffset);
+      } else {
+        const linearCap = baseZ + 320;
+        const maxSafeZ = 1780; // 面板在 -780，眼球在 1150，1780 距面板仅 150px（超大特写且不穿模）
+        const extra = totalOffset - 320;
+        const asymptote = (maxSafeZ - linearCap) * (1 - Math.exp(-extra / 480));
+        finalZ = linearCap + asymptote;
+      }
 
       if (is3D) {
         // 旋转中心严格置于观察者眼球原点(Z = perspective)：所有模块锚定在三维空间中不动，只有第一人称视角在转动

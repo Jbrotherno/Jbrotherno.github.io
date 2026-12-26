@@ -55,6 +55,7 @@ window.BLOG_CONFIG = {
   postCategories: ["全部", "生活随笔", "技术思考"],
   featuredPostId: "local-llm-freedom-and-privacy",
   posts: [
+  /*
     {
       id: "local-llm-freedom-and-privacy",
       title: "AI时代，为什么每个人都需要部署一个本地模型用来色色",
@@ -94,6 +95,7 @@ window.BLOG_CONFIG = {
         "白天，你可以继续用云端大模型写周报、做PPT、当一个情绪稳定的现代打工人；但到了晚上，合上浏览器，点开本地那个黑漆漆的终端窗口，你才真正拥有了属于自己的AI时代。"
       ]
     },
+    */
     {
       id: "hello-3d-world",
       title: "你好，这是我的第一个 3D 风格个人博客",
